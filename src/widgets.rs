@@ -20,7 +20,12 @@ pub fn ring(pct: u32, color: Hsla) -> impl IntoElement {
 
 /// `ring` con tamaño y grosor a medida (las tarjetas del panel lo usan más grande).
 pub fn ring_sized(pct: u32, color: Hsla, size: f32, stroke: f32) -> impl IntoElement {
-    let frac = pct.min(100) as f32 / 100.;
+    ring_frac(pct.min(100) as f32 / 100., color, size, stroke)
+}
+
+/// `ring_sized` con fracción continua 0..=1 (para anillos animados).
+pub fn ring_frac(frac: f32, color: Hsla, size: f32, stroke: f32) -> impl IntoElement {
+    let frac = frac.clamp(0., 1.);
     canvas(
         |_, _, _| (),
         move |b, _, window, _| {

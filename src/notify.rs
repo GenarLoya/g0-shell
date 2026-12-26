@@ -92,6 +92,8 @@ struct Card {
     born: Instant,
     /// Caduca a esta hora (se aplaza mientras el ratón está encima).
     expires: Option<Instant>,
+    /// Tiempo que le quedaba al pasar el ratón por encima (la cuenta se congela).
+    paused: Option<Duration>,
     dying: Option<Instant>,
     hovered: bool,
 }
@@ -305,12 +307,8 @@ pub fn init(cx: &mut App) {
                 let now = Instant::now();
                 let mut changed = false;
                 for c in &mut n.cards {
-                    if c.hovered {
-                        // Con el ratón encima no caduca: se aplaza.
-                        if let Some(t) = &mut c.expires {
-                            *t = (*t).max(now + Duration::from_millis(1500));
-                        }
-                    } else if c.dying.is_none() && c.expires.is_some_and(|t| now >= t) {
+                    // Con el ratón encima no caduca (la cuenta está congelada).
+                    if !c.hovered && c.dying.is_none() && c.expires.is_some_and(|t| now >= t) {
                         c.dying = Some(now);
                         emit_closed(c.note.id, Reason::Expired);
                         changed = true;
@@ -325,6 +323,32 @@ pub fn init(cx: &mut App) {
     .detach();
 }
 
+impl Card {
+    /// Fracción de tiempo que le queda (1 = recién llegada); None = no caduca.
+    fn remaining(&self, now: Instant) -> Option<f32> {
+        let total = self.note.timeout?.as_secs_f32();
+        let left = match self.paused {
+            Some(p) => p,
+            None => self.expires?.saturating_duration_since(now),
+        };
+        (total > 0.).then(|| (left.as_secs_f32() / total).clamp(0., 1.))
+    }
+
+    fn set_hovered(&mut self, h: bool) {
+        if h == self.hovered {
+            return;
+        }
+        self.hovered = h;
+        let now = Instant::now();
+        if h {
+            self.paused = self.expires.map(|t| t.saturating_duration_since(now));
+        } else if let Some(left) = self.paused.take() {
+            // Al salir, al menos un segundo y medio para que dé tiempo a verla.
+            self.expires = Some(now + left.max(Duration::from_millis(1500)));
+        }
+    }
+}
+
 impl Notifications {
     fn push(&mut self, note: Note) {
         if self.dnd && note.urgency != Urgency::Critical {
@@ -335,9 +359,12 @@ impl Notifications {
         if let Some(c) = self.cards.iter_mut().find(|c| c.note.id == note.id && c.dying.is_none()) {
             c.note = note;
             c.expires = expires;
+            if c.hovered {
+                c.paused = c.note.timeout;
+            }
             return;
         }
-        self.cards.insert(0, Card { note, born: Instant::now(), expires, dying: None, hovered: false });
+        self.cards.insert(0, Card { note, born: Instant::now(), expires, paused: None, dying: None, hovered: false });
         // Las más antiguas, fuera de la vista.
         let alive: Vec<usize> = self.cards.iter().enumerate().filter(|(_, c)| c.dying.is_none()).map(|(i, _)| i).collect();
         for &i in alive.iter().skip(MAX_VISIBLE) {
@@ -468,7 +495,12 @@ impl Island {
         let model = self.model.clone();
         let any_dying = model.update(cx, |n, _| {
             n.cards.retain(|c| c.dying.is_none_or(|d| d.elapsed().as_secs_f32() * 1000. < CARD_OUT_MS * slow()));
-            n.cards.iter().any(|c| c.dying.is_some() || c.born.elapsed().as_secs_f32() * 1000. < CARD_IN_MS * slow())
+            n.cards.iter().any(|c| {
+                c.dying.is_some()
+                    || c.born.elapsed().as_secs_f32() * 1000. < CARD_IN_MS * slow()
+                    // El anillo de cuenta atrás se mueve.
+                    || (c.expires.is_some() && c.paused.is_none())
+            })
         });
         animating |= any_dying;
         if !model.read(cx).alive() && self.closing.is_none() && !any_dying {
@@ -561,6 +593,7 @@ impl Render for Island {
         let me = cx.entity().downgrade();
         let slow = self.slow;
 
+        let now = Instant::now();
         let n = self.model.read(cx);
         let cards: Vec<_> = n
             .cards
@@ -571,12 +604,12 @@ impl Render for Island {
                     (card.born.elapsed().as_secs_f32() * 1000. / (CARD_IN_MS * slow)).min(1.),
                     card.dying.map(|d| (d.elapsed().as_secs_f32() * 1000. / (CARD_OUT_MS * slow)).min(1.)),
                 );
-                (note, ease_out_cubic(k_in), k_out.map(ease_out_cubic))
+                (note, ease_out_cubic(k_in), k_out.map(ease_out_cubic), card.remaining(now))
             })
             .collect();
         let model = self.model.clone();
 
-        let list = div().flex().flex_col().gap(px(6.)).p(px(PAD)).children(cards.into_iter().map(|(note, e_in, e_out)| {
+        let list = div().flex().flex_col().gap(px(6.)).p(px(PAD)).children(cards.into_iter().map(|(note, e_in, e_out, left)| {
             let id = note.id;
             let alpha = e_in * (1. - e_out.unwrap_or(0.));
             // Entra cayendo desde la barra; sale encogiéndose.
@@ -641,10 +674,11 @@ impl Render for Island {
                 .hover(move |s| s.bg(hover))
                 .on_hover(move |h, _, cx| {
                     let h = *h;
-                    m1.update(cx, |n, _| {
+                    m1.update(cx, |n, cx| {
                         if let Some(c) = n.cards.iter_mut().find(|c| c.note.id == id) {
-                            c.hovered = h;
+                            c.set_hovered(h);
                         }
+                        cx.notify();
                     })
                 })
                 .on_click(move |_, _, cx| {
@@ -707,6 +741,15 @@ impl Render for Island {
                                 n.dismiss(id, Reason::Dismissed);
                                 cx.notify();
                             })
+                        })
+                        // Cuenta atrás: el anillo se vacía hasta que se va.
+                        .when_some(left, |d, left| {
+                            d.child(
+                                div()
+                                    .absolute()
+                                    .inset_0()
+                                    .child(crate::widgets::ring_frac(left, Hsla { a: 0.7, ..accent }, 18., 1.5)),
+                            )
                         })
                         .child("\u{F0156}"),
                 )
