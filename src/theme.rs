@@ -1,7 +1,7 @@
 //! Colores de la barra.
 //!
 //! Por defecto, la paleta Aura. Si existe ~/.config/gpui-shell/colors.json (lo genera
-//! ~/.config/scripts/theme.py en modo "auto", no versionado) sus valores la reemplazan.
+//! `gpui-shell theme` (themegen.rs) en modo "auto", no versionado) sus valores la reemplazan.
 //! El archivo se vigila: al cambiar o desaparecer se recarga y se redibuja la barra.
 
 use gpui::{App, Global, Hsla, Rgba};
@@ -36,7 +36,7 @@ pub struct Theme {
 
 impl Global for Theme {}
 
-/// colors.json tal como lo escribe theme.py. Todo opcional: lo que falte queda en Aura.
+/// colors.json tal como lo escribe themegen.rs. Todo opcional: lo que falte queda en Aura.
 #[derive(Deserialize, Default)]
 struct ThemeFile {
     bg: Option<String>,
@@ -116,17 +116,25 @@ impl Theme {
 
     /// Aura + lo que haya en colors.json (si existe y es válido).
     pub fn load() -> Self {
-        let mut t = Theme::default();
         let Ok(text) = std::fs::read_to_string(Self::path()) else {
-            return t;
+            return Theme::default();
         };
-        let f: ThemeFile = match serde_json::from_str(&text) {
-            Ok(f) => f,
+        match serde_json::from_str(&text) {
+            Ok(f) => Theme::from_file(f),
             Err(e) => {
                 eprintln!("gpui-shell: colors.json inválido ({e}); uso Aura");
-                return t;
+                Theme::default()
             }
-        };
+        }
+    }
+
+    /// Aura + los colores de un JSON con la forma de colors.json (themegen::gpui_colors).
+    pub fn from_value(v: serde_json::Value) -> Option<Self> {
+        serde_json::from_value(v).ok().map(Theme::from_file)
+    }
+
+    fn from_file(f: ThemeFile) -> Self {
+        let mut t = Theme::default();
         let set = |dst: &mut Hsla, src: &Option<String>| {
             if let Some(v) = src.as_deref().and_then(hex) {
                 *dst = v;
@@ -170,7 +178,7 @@ impl Theme {
     }
 
     /// Carga el tema como global y vigila colors.json (sondeo de mtime cada segundo:
-    /// theme.py reemplaza el archivo con rename, así que basta con mirar si cambia).
+    /// themegen.rs reemplaza el archivo con rename, así que basta con mirar si cambia).
     pub fn init(cx: &mut App) {
         cx.set_global(Theme::load());
         cx.spawn(async move |cx| {

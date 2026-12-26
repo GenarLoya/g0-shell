@@ -1701,6 +1701,7 @@ dependencies = [
  "futures",
  "gpui",
  "gpui_platform",
+ "image",
  "libc",
  "log",
  "serde",

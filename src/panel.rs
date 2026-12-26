@@ -25,7 +25,7 @@ use crate::{
     shared::{Pins, Shared, Stat},
     source::{level, poll},
     theme::Theme,
-    widgets::{battery, ring_sized, run},
+    widgets::{ring_sized, run},
 };
 use gpui::{
     AnyElement, AnyWindowHandle, App, Bounds, ClickEvent, Context, FocusHandle, FontWeight, Hsla,
@@ -1016,6 +1016,8 @@ impl Panel {
             .flex_col()
             .justify_between()
             .p(px(9.))
+            // Que un texto largo (el nombre de la red) no ensanche el mosaico.
+            .min_w_0()
             .map(|d| if has_more { d.rounded_l(px(10.)) } else { d.rounded(px(10.)) })
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
@@ -1025,8 +1027,9 @@ impl Panel {
                 div()
                     .flex()
                     .flex_col()
-                    .child(label)
-                    .child(div().text_size(px(10.)).text_color(sub_color).overflow_hidden().child(sub)),
+                    .min_w_0()
+                    .child(div().truncate().child(label))
+                    .child(div().text_size(px(10.)).text_color(sub_color).truncate().child(sub)),
             );
         let ring = if has_more { Ring::Left(10.) } else { Ring::All(10.) };
         div()
@@ -1037,7 +1040,7 @@ impl Panel {
             .bg(bg)
             .text_color(fg)
             .overflow_hidden()
-            .child(self.nav(zone, ring, Some(main), None, true, t).flex_1())
+            .child(self.nav(zone, ring, Some(main), None, true, t).flex_1().min_w_0())
             .when_some(more, |d, more| {
                 let chevron = div()
                     .id((id, 1usize))
@@ -1148,7 +1151,7 @@ impl Panel {
                 t,
                 act(|this, cx| {
                     this.data.theme_auto = !this.data.theme_auto;
-                    run("~/.config/scripts/theme.py toggle");
+                    std::thread::spawn(crate::themegen::toggle);
                     cx.notify();
                 }),
                 None,
@@ -1210,41 +1213,36 @@ impl Panel {
                 c.child(self.slider(Slider::Brightness, "\u{F00DF}", b, false, t, cx))
             });
 
-        // Estadísticas (fijables en la barra). La batería, con forma de pila.
+        // Estadísticas fijables en la barra. La batería, con forma de pila.
         let charging = bat.as_ref().is_some_and(|b| b.status == "Charging");
-        let mut stats: Vec<(Stat, &str, String, AnyElement)> = vec![
+        let stats: Vec<(Option<Stat>, &str, String, AnyElement)> = vec![
             (
-                Stat::Cpu,
+                Some(Stat::Cpu),
                 "CPU",
                 format!("{cpu}%"),
                 ring_sized(cpu, t.ramp_color(&t.cpu, level(cpu, 11)), 28., 3.5).into_any_element(),
             ),
             (
-                Stat::Mem,
+                Some(Stat::Mem),
                 "Memory",
                 format!("{mem_gib:.1} GB"),
                 ring_sized(mem_pct, t.ramp_color(&t.mem, level(mem_pct, 11)), 28., 3.5).into_any_element(),
             ),
         ];
-        if let Some(b) = &bat {
-            stats.push((
-                Stat::Bat,
-                "Battery",
-                format!("{}%", b.capacity),
-                battery(b.capacity, charging, t.ramp_color(&t.bat, level(b.capacity, 11)), t.fg, 14.)
-                    .into_any_element(),
-            ));
-        }
-        stats.push((
-            Stat::Vol,
-            "Volume",
-            vol.map(|v| format!("{v}%")).unwrap_or_else(|| "Muted".into()),
-            ring_sized(vol.unwrap_or(0), t.accent, 28., 3.5).into_any_element(),
-        ));
         let card_w = (W - 2. * PAD - 8.) / 2.;
         let mut cards = div().flex().flex_wrap().gap(px(8.));
         for (stat, name, value, gauge) in stats {
-            let pinned = Pins::is_pinned(cx, stat);
+            let pinned = stat.is_some_and(|s| Pins::is_pinned(cx, s));
+            let pin = stat.map(|stat| {
+                self.button(
+                    ("pin", stat as usize),
+                    if pinned { "\u{F0403}" } else { "\u{F0931}" },
+                    if pinned { t.accent } else { t.gray },
+                    t,
+                    act(move |_, cx| Pins::toggle(cx, stat)),
+                    cx,
+                )
+            });
             cards = cards.child(
                 div()
                     .w(px(card_w))
@@ -1263,14 +1261,7 @@ impl Panel {
                             .child(div().text_size(px(10.)).text_color(t.gray).child(name))
                             .child(value),
                     )
-                    .child(self.button(
-                        ("pin", stat as usize),
-                        if pinned { "\u{F0403}" } else { "\u{F0931}" },
-                        if pinned { t.accent } else { t.gray },
-                        t,
-                        act(move |_, cx| Pins::toggle(cx, stat)),
-                        cx,
-                    )),
+                    .children(pin),
             );
         }
 
@@ -1294,7 +1285,7 @@ impl Panel {
                 t,
                 act(|this, cx| {
                     this.close(cx);
-                    run("walker -m menus:power");
+                    cx.defer(|cx| crate::launcher::toggle(Some("menus:power".into()), cx));
                 }),
                 cx,
             ));
@@ -1445,14 +1436,14 @@ impl Panel {
             .when(active, |d| d.text_color(t.accent))
             .on_click(on_click(&main, cx))
             .child(div().w(px(16.)).child(glyph))
-            .child(div().flex_1().overflow_hidden().child(name))
+            .child(div().flex_1().min_w_0().truncate().child(name))
             .child(
                 div()
                     .text_size(px(10.))
                     .text_color(t.gray)
                     .child(if busy { "…".into() } else { detail }),
             );
-        let row = self.nav(row, Ring::All(8.), Some(main), None, true, t).flex_1();
+        let row = self.nav(row, Ring::All(8.), Some(main), None, true, t).flex_1().min_w_0();
         let forget = forget.map(|f| self.button((id.0, id.1 + 10_000), "\u{F0A7A}", t.gray, t, f, cx));
         div().flex().items_center().gap(px(2.)).child(row).children(forget)
     }

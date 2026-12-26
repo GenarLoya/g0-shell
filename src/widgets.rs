@@ -108,12 +108,13 @@ pub fn icon(glyph: &'static str, on: bool, cx: &App) -> impl IntoElement {
 }
 
 /// Módulo "etiqueta + valor" de la derecha.
-pub fn status(name: &'static str, value: impl IntoElement, cx: &App) -> impl IntoElement {
+/// Estadística de la barra: icono (en el color de acento) y valor.
+pub fn status(glyph: Option<&'static str>, value: impl IntoElement, cx: &App) -> impl IntoElement {
     div()
         .flex()
         .items_center()
         .gap(px(6.))
-        .child(label(name, cx))
+        .when_some(glyph, |d, g| d.child(div().text_size(px(14.)).child(label(g, cx))))
         .child(value)
 }
 

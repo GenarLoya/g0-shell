@@ -42,11 +42,10 @@ impl Tray {
     pub fn new(cx: &mut Context<Self>) -> Self {
         // Redibujar cuando cambie cualquiera de los datos que muestra.
         let s = cx.global::<Shared>();
-        let (net, bt, vol, bat) = (s.net.clone(), s.bt.clone(), s.vol.clone(), s.bat.clone());
+        let (net, bt, vol) = (s.net.clone(), s.bt.clone(), s.vol.clone());
         cx.observe(&net, |_, _, cx| cx.notify()).detach();
         cx.observe(&bt, |_, _, cx| cx.notify()).detach();
         cx.observe(&vol, |_, _, cx| cx.notify()).detach();
-        cx.observe(&bat, |_, _, cx| cx.notify()).detach();
         let rect = popup::rect();
         popup::register_tray(rect.clone(), cx);
         Tray { rect }
@@ -60,13 +59,19 @@ impl Render for Tray {
         let net = s.net.read(cx).icon;
         let bt_on = matches!(s.bt.read(cx).state, Bt::On(_));
         let vol = s.vol.read(cx).pct;
-        let bat = s.bat.read(cx).state.clone();
         let vol_entity = s.vol.clone();
         let rect = self.rect.clone();
         let hover = Hsla { a: 0.10, ..t.fg };
 
         let glyph = |g: &'static str, on: bool| {
-            div().text_color(if on { t.fg } else { t.gray }).child(g)
+            // Caja fija y centrada: los glifos Nerd Font tienen anchos distintos y con
+            // solo `gap` el espacio entre ellos se ve desigual.
+            div()
+                .w(px(18.))
+                .flex()
+                .justify_center()
+                .text_color(if on { t.fg } else { t.gray })
+                .child(g)
         };
 
         popup::tracked(
@@ -74,8 +79,8 @@ impl Render for Tray {
                 .id("tray")
                 .flex()
                 .items_center()
-                .gap(px(9.))
-                .px(px(8.))
+                .gap(px(4.))
+                .px(px(6.))
                 .h(px(20.))
                 .rounded(px(10.))
                 .text_size(px(14.))
@@ -84,9 +89,6 @@ impl Render for Tray {
                 .child(glyph(net, net != NET_OFF))
                 .when(bt_on, |d| d.child(glyph("\u{F00AF}", true)))
                 .child(glyph(volume_icon(vol), vol.is_some()))
-                .when_some(bat, |d, b| {
-                    d.child(glyph(battery_icon(b.capacity, b.status == "Charging"), true))
-                })
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
                     popup::toggle_panel(&rect, window, cx);

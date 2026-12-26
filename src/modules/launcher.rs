@@ -1,6 +1,5 @@
-//! Lanzador: icono que abre Walker.
+//! Lanzador: icono que abre el launcher (crate::launcher).
 
-use crate::widgets::run;
 use gpui::{App, IntoElement, ParentElement, Styled, div, prelude::*, px};
 
 pub fn launcher(_cx: &App) -> impl IntoElement {
@@ -9,5 +8,5 @@ pub fn launcher(_cx: &App) -> impl IntoElement {
         .px(px(3.))
         .cursor_pointer()
         .child("\u{F08C7}")
-        .on_click(|_, _, _| run("walker"))
+        .on_click(|_, _, cx| crate::launcher::toggle(None, cx))
 }

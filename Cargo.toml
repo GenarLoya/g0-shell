@@ -7,6 +7,7 @@ edition = "2024"
 anyhow = "1.0.105"
 futures = "0.3.34"
 gpui = "0.3.0"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 gpui_platform = { version = "0.3.0", features = ["wayland"] }
 libc = "0.2.192"
 log = "0.4.35"

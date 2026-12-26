@@ -26,19 +26,15 @@ impl Global for Shared {}
 /// Estadísticas que se pueden fijar, en el orden en que aparecen en la barra.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stat {
-    Vol,
-    Bat,
     Mem,
     Cpu,
 }
 
 impl Stat {
-    pub const ALL: [Stat; 4] = [Stat::Vol, Stat::Bat, Stat::Mem, Stat::Cpu];
+    pub const ALL: [Stat; 2] = [Stat::Mem, Stat::Cpu];
 
     fn key(self) -> &'static str {
         match self {
-            Stat::Vol => "vol",
-            Stat::Bat => "bat",
             Stat::Mem => "mem",
             Stat::Cpu => "cpu",
         }

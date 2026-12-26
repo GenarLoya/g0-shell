@@ -4,6 +4,9 @@
 //! (Hyprland le aplica blur: ~/.config/hypr/modules/gpui-shell.lua).
 
 mod bar;
+mod elephant;
+mod icons;
+mod launcher;
 mod liquid;
 mod modules;
 mod net;
@@ -13,6 +16,8 @@ mod popup;
 mod shared;
 mod source;
 mod theme;
+mod themegen;
+mod walls;
 mod widgets;
 
 use gpui::{
@@ -21,7 +26,8 @@ use gpui::{
 };
 use gpui_platform::application;
 
-/// Socket de órdenes: `gpui-shell panel [main|wifi|bluetooth]` habla con la barra que
+/// Socket de órdenes: `gpui-shell panel [main|wifi|bluetooth]`, `gpui-shell walls` o
+/// `gpui-shell launcher [modo]` habla con la barra que
 /// está en marcha (atajos de Hyprland).
 fn socket_path() -> std::path::PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into());
@@ -65,10 +71,30 @@ fn listen(cx: &mut App) {
     cx.spawn(async move |cx| {
         while let Some(line) = rx.next().await {
             let mut words = line.split_whitespace();
-            if words.next() == Some("panel") {
-                if let Some(view) = panel::View::parse(words.next().unwrap_or("")) {
-                    cx.update(|cx| popup::command_panel(view, cx));
+            match words.next() {
+                Some("panel") => {
+                    if let Some(view) = panel::View::parse(words.next().unwrap_or("")) {
+                        cx.update(|cx| popup::command_panel(view, cx));
+                    }
                 }
+                // Selector de fondos (walls.rs).
+                Some("walls") => cx.update(walls::toggle),
+                // Prueba del launcher sin tomar el teclado (se cierra sola).
+                Some("launcher-peek") => {
+                    let mode = words.next().map(str::to_string);
+                    cx.update(|cx| launcher::peek(mode, cx));
+                }
+                // Ensayo de una animación de apagado (sin ejecutar nada).
+                Some("launcher-fx") => {
+                    let name = words.next().unwrap_or("").to_string();
+                    cx.update(|cx| launcher::preview_fx(&name, cx));
+                }
+                // Launcher (launcher.rs): `launcher [clipboard|menus:power|…]`.
+                Some("launcher") => {
+                    let mode = words.next().map(str::to_string);
+                    cx.update(|cx| launcher::toggle(mode, cx));
+                }
+                _ => {}
             }
         }
     })
@@ -77,6 +103,10 @@ fn listen(cx: &mut App) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // `gpui-shell theme …`: el generador del tema, sin hablar con la barra.
+    if args.first().is_some_and(|a| a == "theme") {
+        std::process::exit(themegen::cli(&args[1..]));
+    }
     if !args.is_empty() {
         send_command(&args);
     }

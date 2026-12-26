@@ -66,7 +66,7 @@ impl Render for Cpu {
         let t = cx.global::<Theme>();
         let l = level(self.pct, 11);
         status(
-            "CPU",
+            Some("\u{F4BC}"),
             row([
                 ring(self.pct, t.ramp_color(&t.cpu, l)).into_any_element(),
                 format!("{}%", self.pct).into_any_element(),
@@ -125,7 +125,7 @@ impl Render for Memory {
         let t = cx.global::<Theme>();
         let l = level(self.used.0, 11);
         status(
-            "MEM",
+            Some("\u{EFC5}"),
             row([
                 ring(self.used.0, t.ramp_color(&t.mem, l)).into_any_element(),
                 format!("{:.1}G", self.used.1).into_any_element(),
@@ -192,13 +192,11 @@ impl Render for Battery {
             return div().into_any_element();
         };
         let t = cx.global::<Theme>();
-        if s.status == "Full" {
-            return status("BAT", div().child("FULL"), cx).into_any_element();
-        }
+        // La pila ya hace de icono: sin prefijo.
         let l = level(s.capacity, 11);
         let charging = s.status == "Charging";
         status(
-            "BAT",
+            None,
             row([
                 battery(s.capacity, charging, t.ramp_color(&t.bat, l), t.fg, 10.).into_any_element(),
                 format!("{}%", s.capacity).into_any_element(),

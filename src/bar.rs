@@ -90,17 +90,16 @@ impl Bar {
 impl Render for Bar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bar = cx.entity().downgrade();
-        // Derecha: las estadísticas fijadas y, al final, la bandeja.
+        // Derecha: las estadísticas fijadas, la batería (siempre) y la bandeja.
         let s = cx.global::<Shared>();
         let mut right: Vec<AnyView> = Pins::pinned(cx)
             .into_iter()
             .map(|stat| match stat {
-                Stat::Vol => s.vol.clone().into(),
-                Stat::Bat => s.bat.clone().into(),
                 Stat::Mem => s.mem.clone().into(),
                 Stat::Cpu => s.cpu.clone().into(),
             })
             .collect();
+        right.push(s.bat.clone().into());
         right.push(self.tray.clone());
         let t = cx.global::<Theme>();
 

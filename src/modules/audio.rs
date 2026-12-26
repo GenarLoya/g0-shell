@@ -120,6 +120,6 @@ impl Render for Volume {
                 run("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")
             })
             .on_scroll(cx.listener(Self::on_scroll))
-            .child(status("VOL", div().child(text), cx))
+            .child(status(Some(super::tray::volume_icon(self.pct)), div().child(text), cx))
     }
 }
