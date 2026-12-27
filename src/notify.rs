@@ -1,13 +1,13 @@
 //! Notificaciones: servidor `org.freedesktop.Notifications` (sustituye a mako) y su
-//! "isla" líquida bajo el reloj, en el centro de la barra.
+//! "isla" bajo la gota del centro de la barra.
 //!
 //! Servidor: D-Bus en el bus de sesión (zbus). Notify / CloseNotification /
 //! GetCapabilities / GetServerInformation, con `replaces_id`, urgencia, tiempo de
 //! expiración y acciones; emite NotificationClosed y ActionInvoked.
 //!
-//! Isla: popup de la barra pegado a su borde inferior, con esquinas cóncavas a los dos
-//! lados. Nace estrecha, se estira hacia los lados y hacia abajo con un rebote, y cada
-//! notificación nueva empuja la altura con un muelle; vacía, se recoge en la barra.
+//! Isla: tarjeta flotante bajo la barra, como el panel y el calendario. Nace estrecha, se
+//! estira hacia los lados y hacia abajo con un rebote, y cada notificación nueva empuja
+//! la altura con un muelle; vacía, se recoge hacia la barra.
 //! Clic: acción por defecto (o descartar). Con el ratón encima no caduca.
 //!
 //! No molestar: estado propio (guardado en $XDG_STATE_HOME/gpui-shell/dnd); con él
@@ -16,7 +16,7 @@
 use crate::theme::Theme;
 use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Context, Entity, FontWeight, Global, Hsla,
-    IntoElement, MouseButton, PathBuilder, Render, SharedString, Window,
+    IntoElement, MouseButton, Render, SharedString, Window,
     WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, canvas, div, img,
     point, popup::*, prelude::*, px, size,
 };
@@ -36,7 +36,7 @@ const IFACE: &str = "org.freedesktop.Notifications";
 
 /// Ancho del cuerpo de la isla.
 const W: f32 = 360.;
-/// Esquinas cóncavas de unión con la barra y radio de las de abajo.
+/// Margen a los lados de la tarjeta en la ventana (para el rebote) y radio de sus esquinas.
 const FILLET: f32 = 14.;
 const RADIUS: f32 = 16.;
 /// Ancho con el que nace (más o menos el del reloj).
@@ -417,8 +417,8 @@ fn ensure_window(entity: &Entity<Notifications>, cx: &mut App) {
                 anchor: PopupAnchor::Bottom,
                 gravity: PopupGravity::Bottom,
                 constraint_adjustment: PopupConstraintAdjustment::empty(),
-                // 1px hacia arriba para tapar el borde de la barra.
-                offset: point(px(0.), px(-1.)),
+                // Separada de la barra, como una tarjeta flotante.
+                offset: point(px(0.), px(crate::bar::POPUP_GAP)),
                 grab: false,
             }),
             ..Default::default()
@@ -589,7 +589,7 @@ impl Render for Island {
         let body_w = START_W + (W - START_W) * pw;
         let (x0, x1) = (c - body_w / 2., c + body_w / 2.);
         let h = (self.shown_h * ph).max(0.);
-        let fill = t.bar_bg();
+        let (fill, border) = (t.bar_bg(), t.border());
         let me = cx.entity().downgrade();
         let slow = self.slow;
 
@@ -767,32 +767,11 @@ impl Render for Island {
             .text_size(px(12.))
             .font_weight(FontWeight::BOLD)
             .text_color(t.fg)
-            // Forma: esquinas cóncavas con la barra a los dos lados y redondeadas abajo.
+            // Tarjeta flotante, como las gotas de la barra.
             .child(
                 canvas(
                     |_, _, _| (),
-                    move |b, _, window, _| {
-                        if h < 0.5 {
-                            return;
-                        }
-                        let o = b.origin;
-                        let p = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
-                        let f = FILLET.min(h);
-                        let r = RADIUS.min(h / 2.).min((x1 - x0) / 2.);
-                        let mut path = PathBuilder::fill();
-                        path.move_to(p(x0 - f, 0.));
-                        path.curve_to(p(x0, f), p(x0, 0.));
-                        path.line_to(p(x0, h - r));
-                        path.curve_to(p(x0 + r, h), p(x0, h));
-                        path.line_to(p(x1 - r, h));
-                        path.curve_to(p(x1, h - r), p(x1, h));
-                        path.line_to(p(x1, f));
-                        path.curve_to(p(x1 + f, 0.), p(x1, 0.));
-                        path.close();
-                        if let Ok(path) = path.build() {
-                            window.paint_path(path, fill);
-                        }
-                    },
+                    move |b, _, window, _| crate::liquid::paint_card(window, b.origin, (x0, x1), h, RADIUS, fill, border),
                 )
                 .absolute()
                 .size_full(),

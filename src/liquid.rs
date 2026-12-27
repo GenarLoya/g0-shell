@@ -1,7 +1,7 @@
-//! Popup "líquido": una gota pegada al borde inferior de la barra, bajo un módulo, con
-//! esquinas cóncavas a los dos lados. Nace estrecha, se estira hacia los lados y hacia
-//! abajo con un rebote; la altura sigue al contenido con un muelle y al cerrarse se
-//! recoge en la barra. La usa el calendario del reloj (hover y clic).
+//! Popup "líquido": una tarjeta flotante bajo la cápsula de un módulo (la barra son
+//! cápsulas). Nace estrecha, se estira hacia los lados y hacia abajo con un rebote; la
+//! altura sigue al contenido con un muelle y al cerrarse se recoge hacia la cápsula. La
+//! usa el calendario del reloj (hover y clic).
 //!
 //! Con grab (menú de clic), el compositor cierra el popup al hacer clic fuera y gpui lo
 //! destruye al instante; entonces se abre una copia sin grab que solo hace la
@@ -183,7 +183,7 @@ impl Render for Liquid {
         let body_w = cw * (0.35 + 0.65 * pw);
         let (x0, x1) = (c - body_w / 2., c + body_w / 2.);
         let h = (self.shown_h * ph).max(0.);
-        let fill = t.bar_bg();
+        let (fill, border) = (t.bar_bg(), t.border());
         let me = cx.entity().downgrade();
 
         div()
@@ -200,23 +200,7 @@ impl Render for Liquid {
                         if h < 0.5 {
                             return;
                         }
-                        let o = b.origin;
-                        let p = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
-                        let f = FILLET.min(h);
-                        let r = RADIUS.min(h / 2.).min((x1 - x0) / 2.);
-                        let mut path = PathBuilder::fill();
-                        path.move_to(p(x0 - f, 0.));
-                        path.curve_to(p(x0, f), p(x0, 0.));
-                        path.line_to(p(x0, h - r));
-                        path.curve_to(p(x0 + r, h), p(x0, h));
-                        path.line_to(p(x1 - r, h));
-                        path.curve_to(p(x1, h - r), p(x1, h));
-                        path.line_to(p(x1, f));
-                        path.curve_to(p(x1 + f, 0.), p(x1, 0.));
-                        path.close();
-                        if let Ok(path) = path.build() {
-                            window.paint_path(path, fill);
-                        }
+                        paint_card(window, b.origin, (x0, x1), h, RADIUS, fill, border);
                     },
                 )
                 .absolute()
@@ -303,8 +287,8 @@ fn open_at(
                 anchor: PopupAnchor::Bottom,
                 gravity: PopupGravity::Bottom,
                 constraint_adjustment: PopupConstraintAdjustment::SLIDE_X,
-                // 1px hacia arriba para tapar el borde de la barra.
-                offset: point(px(0.), px(-1.)),
+                // Separada de la cápsula, como una tarjeta flotante.
+                offset: point(px(0.), px(crate::bar::POPUP_GAP)),
                 grab: p.grab,
             }),
             ..Default::default()
@@ -312,4 +296,47 @@ fn open_at(
         move |_, cx| cx.new(|cx| Liquid::new(place, make, snap, win, cx)),
     );
     cx.spawn(async move |_| Ok(task.await?.into()))
+}
+
+/// Tarjeta de los popups de la barra: rectángulo redondeado de `x0` a `x1` y de 0 a `h`
+/// (relativo a `origin`), con el fondo y el borde fino de las cápsulas.
+pub fn paint_card(
+    window: &mut Window,
+    origin: gpui::Point<Pixels>,
+    (x0, x1): (f32, f32),
+    h: f32,
+    radius: f32,
+    fill: gpui::Hsla,
+    border: gpui::Hsla,
+) {
+    if h < 0.5 || x1 - x0 < 0.5 {
+        return;
+    }
+    let p = |x: f32, y: f32| point(origin.x + px(x), origin.y + px(y));
+    let rrect = |path: &mut PathBuilder, (x0, y0, x1, y1): (f32, f32, f32, f32), r: f32| {
+        let r = r.min((y1 - y0) / 2.).min((x1 - x0) / 2.).max(0.);
+        path.move_to(p(x0 + r, y0));
+        path.line_to(p(x1 - r, y0));
+        path.curve_to(p(x1, y0 + r), p(x1, y0));
+        path.line_to(p(x1, y1 - r));
+        path.curve_to(p(x1 - r, y1), p(x1, y1));
+        path.line_to(p(x0 + r, y1));
+        path.curve_to(p(x0, y1 - r), p(x0, y1));
+        path.line_to(p(x0, y0 + r));
+        path.curve_to(p(x0 + r, y0), p(x0, y0));
+        path.close();
+    };
+    let inner = (x0 + 1., 1., x1 - 1., h - 1.);
+    let mut body = PathBuilder::fill();
+    rrect(&mut body, inner, radius - 1.);
+    if let Ok(path) = body.build() {
+        window.paint_path(path, fill);
+    }
+    // Borde: el contorno exterior menos el interior (la regla de relleno es par-impar).
+    let mut ring = PathBuilder::fill();
+    rrect(&mut ring, (x0, 0., x1, h), radius);
+    rrect(&mut ring, inner, radius - 1.);
+    if let Ok(path) = ring.build() {
+        window.paint_path(path, border);
+    }
 }

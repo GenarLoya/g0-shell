@@ -118,7 +118,8 @@ pub fn status(glyph: Option<&'static str>, value: impl IntoElement, cx: &App) ->
     div()
         .flex()
         .items_center()
-        .gap(px(6.))
+        // Aire entre el icono y el medidor.
+        .gap(px(10.))
         .when_some(glyph, |d, g| d.child(div().text_size(px(14.)).child(label(g, cx))))
         .child(value)
 }

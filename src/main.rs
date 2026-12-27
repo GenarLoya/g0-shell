@@ -130,7 +130,6 @@ fn main() {
 
     application().run(|cx: &mut App| {
         theme::Theme::init(cx);
-        cx.set_global(shared::Pins::load());
         net::init(cx);
         notify::init(cx);
         listen(cx);

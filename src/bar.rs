@@ -1,68 +1,98 @@
-//! La barra: [lanzador][workspaces]      [reloj]      [estadísticas fijadas][bandeja]
+//! La barra: (estadísticas)      (workspaces + visualizador)      (reloj | batería bandeja)
 //!
-//! La bandeja abre el panel de control (crate::panel); las estadísticas solo salen en
-//! la barra si se fijan desde el panel (crate::shared::Pins).
+//! Gotas que cuelgan del borde de arriba de la pantalla: pegadas a él con esquinas
+//! cóncavas y redondeadas abajo, sobre una franja transparente. La bandeja abre el panel
+//! de control (crate::panel); las estadísticas (crate::modules::stats) abren su gráfica.
 
 use crate::{
     modules::{
         audio::Volume,
         bluetooth::Bluetooth,
         clock::Clock,
-        launcher::launcher,
+        stats::Stats,
         system::{Battery, Cpu, Memory, Network},
         tray::Tray,
+        visualizer::Visualizer,
         workspaces::Workspaces,
     },
-    shared::{Pins, Shared, Stat},
+    shared::Shared,
     theme::Theme,
 };
 use gpui::{
-    AnyElement, AnyView, Context, WeakEntity, FontWeight, IntoElement, Pixels, Render, Window, canvas, div,
-    prelude::*, px,
+    AnyView, Context, Div, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point, Render, Window, canvas, div,
+    point, prelude::*, px,
 };
-use std::{cell::Cell, rc::Rc};
 
+/// Alto de la ventana de la barra (zona reservada) y de cada gota.
 pub const HEIGHT: f32 = 26.;
 pub const FONT: &str = "JetBrainsMono Nerd Font";
+/// Esquina cóncava con la que cada gota se une al borde de arriba.
+const FILLET: f32 = 8.;
+/// Margen a los lados (deja sitio a la esquina cóncava de las gotas de los extremos).
+pub const SIDE: f32 = FILLET + 3.;
+/// Entre gota y gota (las dos esquinas cóncavas y algo de aire).
+const GAP: f32 = 2. * FILLET + 6.;
+/// Separación entre una gota y la tarjeta que abre debajo (panel, calendario).
+pub const POPUP_GAP: f32 = 6.;
 
 pub struct Bar {
-    workspaces: AnyView,
+    stats: AnyView,
+    /// Los workspaces dentro del visualizador de audio (la gota del centro).
+    center: AnyView,
     clock: AnyView,
     tray: AnyView,
-    /// Ancho natural (medido en el frame anterior) de cada lado.
-    left_w: Rc<Cell<Pixels>>,
-    right_w: Rc<Cell<Pixels>>,
 }
 
-/// Envuelve el contenido de un lado en una caja de ancho natural y mide ese ancho tras
-/// el layout. Si cambió, guarda el valor y pide otro frame. Con ese ancho como `min_w`
-/// el lado nunca se encoge por debajo de su contenido.
-fn measured(
-    content: impl IntoElement,
-    width: Rc<Cell<Pixels>>,
-    bar: WeakEntity<Bar>,
-) -> AnyElement {
+/// Contorno de una gota de `w` de ancho, inset `i` px: pegada arriba (con esquinas
+/// cóncavas hacia fuera) y redondeada abajo.
+fn drop_outline(path: &mut PathBuilder, o: Point<Pixels>, w: f32, h: f32, i: f32) {
+    let p = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
+    let (x0, x1, y1) = (i, w - i, h - i);
+    let f = FILLET;
+    let r = ((y1) / 2.).min((x1 - x0) / 2.).max(0.);
+    path.move_to(p(x0 - f, 0.));
+    path.curve_to(p(x0, f), p(x0, 0.));
+    path.line_to(p(x0, y1 - r));
+    path.curve_to(p(x0 + r, y1), p(x0, y1));
+    path.line_to(p(x1 - r, y1));
+    path.curve_to(p(x1, y1 - r), p(x1, y1));
+    path.line_to(p(x1, f));
+    path.curve_to(p(x1 + f, 0.), p(x1, 0.));
+    path.close();
+}
+
+/// Gota: el fondo de la barra con un borde fino (salvo arriba, donde toca la pantalla).
+fn drop(bg: Hsla, border: Hsla) -> Div {
     div()
         .relative()
-        .flex_none()
+        .h(px(HEIGHT))
         .flex()
         .items_center()
-        .child(content)
+        .px(px(10.))
         .child(
             canvas(
-                move |bounds, _, cx| {
-                    if width.get() != bounds.size.width {
-                        width.set(bounds.size.width);
-                        // La vista de la barra está en caché: hay que marcarla sucia.
-                        let _ = bar.update(cx, |_, cx| cx.notify());
+                |_, _, _| (),
+                move |b, _, window, _| {
+                    let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+                    let mut body = PathBuilder::fill();
+                    drop_outline(&mut body, b.origin, w, h, 1.);
+                    if let Ok(path) = body.build() {
+                        window.paint_path(path, bg);
+                    }
+                    // Borde: el contorno menos el de dentro (relleno par-impar).
+                    let mut ring = PathBuilder::fill();
+                    drop_outline(&mut ring, b.origin, w, h, 0.);
+                    drop_outline(&mut ring, b.origin, w, h, 1.);
+                    if let Ok(path) = ring.build() {
+                        window.paint_path(path, border);
                     }
                 },
-                |_, _, _, _| {},
             )
             .absolute()
+            .top_0()
+            .left_0()
             .size_full(),
         )
-        .into_any_element()
 }
 
 impl Bar {
@@ -78,39 +108,29 @@ impl Bar {
         };
         cx.set_global(shared);
         Bar {
-            workspaces: cx.new(Workspaces::new).into(),
+            stats: cx.new(Stats::new).into(),
+            center: {
+                let workspaces: AnyView = cx.new(Workspaces::new).into();
+                cx.new(|cx| Visualizer::new(workspaces, cx)).into()
+            },
             clock: cx.new(Clock::new).into(),
             tray: cx.new(Tray::new).into(),
-            left_w: Rc::new(Cell::new(px(0.))),
-            right_w: Rc::new(Cell::new(px(0.))),
         }
     }
 }
 
 impl Render for Bar {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let bar = cx.entity().downgrade();
-        // Derecha: las estadísticas fijadas, la batería (siempre) y la bandeja.
-        let s = cx.global::<Shared>();
-        let mut right: Vec<AnyView> = Pins::pinned(cx)
-            .into_iter()
-            .map(|stat| match stat {
-                Stat::Mem => s.mem.clone().into(),
-                Stat::Cpu => s.cpu.clone().into(),
-            })
-            .collect();
-        right.push(s.bat.clone().into());
-        right.push(self.tray.clone());
+        // La batería va junto a la bandeja.
+        let battery: AnyView = cx.global::<Shared>().bat.clone().into();
         let t = cx.global::<Theme>();
+        let (bg, border) = (t.bar_bg(), t.border());
 
         div()
             .size_full()
             .flex()
-            .items_center()
-            .px(px(4.))
-            .bg(t.bar_bg())
-            .border_b_1()
-            .border_color(t.border())
+            .items_start()
+            .px(px(SIDE))
             .font_family(FONT)
             .text_size(px(12.))
             .font_weight(FontWeight::BOLD)
@@ -119,47 +139,26 @@ impl Render for Bar {
             // módulos con menú paran la propagación para gestionar el suyo).
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| crate::popup::close_all(cx))
             .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| crate::popup::close_all(cx))
-            // Sin saltos de línea: así el ancho mínimo de cada lado es su contenido.
             .whitespace_nowrap()
-            // Izquierda y derecha con flex_1: el reloj queda centrado; si un lado no cabe
-            // en su mitad, su min_w (medido) lo impide y empuja al reloj (CenterBox de GTK).
+            // Lados con flex_1 (base 0): los workspaces quedan en el centro exacto.
             .child(
-                div()
-                    .flex_1()
-                    .min_w(self.left_w.get())
-                    .flex()
-                    .items_center()
-                    .child(measured(
-                        div()
-                            .flex()
-                            .items_center()
-                            .pr(px(12.))
-                            .child(launcher(cx))
-                            .child(self.workspaces.clone()),
-                        self.left_w.clone(),
-                        bar.clone(),
-                    )),
+                div().flex_1().flex().child(drop(bg, border).child(self.stats.clone())),
             )
-            .child(div().flex_none().child(self.clock.clone()))
+            .child(div().flex_none().px(px(GAP / 2.)).child(drop(bg, border).px(px(6.)).child(self.center.clone())))
             .child(
                 div()
                     .flex_1()
-                    .min_w(self.right_w.get())
                     .flex()
-                    .items_center()
                     .justify_end()
-                    .child(measured(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(12.))
-                            // Separación mínima con el reloj cuando este lado lo empuja.
-                            .pl(px(12.))
-                            .pr(px(4.))
-                            .children(right),
-                        self.right_w.clone(),
-                        bar,
-                    )),
+                    .gap(px(GAP))
+                    .child(
+                        drop(bg, border)
+                            .gap(px(10.))
+                            .child(self.clock.clone())
+                            .child(div().w(px(1.)).h(px(12.)).bg(Hsla { a: 0.25, ..t.fg }))
+                            .child(battery)
+                            .child(self.tray.clone()),
+                    ),
             )
     }
 }

@@ -1,4 +1,4 @@
-//! Reloj del centro: " %H:%M 󰭧 %Y, %d %B - %A" (mismo formato que ironbar).
+//! Reloj: "sáb 26 dic · 23:17" (día, fecha corta y hora, según LC_TIME).
 //! Se redibuja al cambiar el minuto, no cada segundo.
 //! Hover: gota líquida con la hora con segundos y el calendario navegable (se puede
 //! bajar el ratón hasta ella). Clic: la fija; otro clic la cierra.
@@ -10,7 +10,7 @@ use gpui::{
 };
 use std::{ffi::CString, time::Duration};
 
-const FORMAT: &str = "\u{F017} %H:%M \u{F0B67} %Y, %d %B - %A";
+const FORMAT: &str = "%a %d %b  ·  %H:%M";
 
 pub struct Clock {
     text: SharedString,

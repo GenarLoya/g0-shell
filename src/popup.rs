@@ -79,6 +79,9 @@ struct Popups {
     /// Módulo del tooltip que se ve y si está fijado (clic).
     shown_owner: usize,
     pinned: bool,
+    /// Capa que recoge Esc y los clics de fuera mientras un tooltip está fijado.
+    catcher: Option<AnyWindowHandle>,
+    catcher_pending: bool,
     /// Barra y bandeja, para abrir el panel sin clic (atajo: `gpui-shell panel …`).
     bar: Option<AnyWindowHandle>,
     tray: Option<Rect>,
@@ -253,6 +256,7 @@ pub fn pin(rect: &Rect, content: &Content, window: &Window, cx: &mut App) {
             close_all(cx);
         } else {
             s.pinned = true;
+            open_catcher(cx);
         }
         return;
     }
@@ -261,6 +265,82 @@ pub fn pin(rect: &Rect, content: &Content, window: &Window, cx: &mut App) {
     s.owner = id;
     s.pinned = true;
     show(rect, content, window, Duration::ZERO, true, cx);
+    open_catcher(cx);
+}
+
+/// Mientras un tooltip está fijado (calendario, gráfica de estadísticas), una capa
+/// transparente de pantalla completa (bajo la barra) con teclado exclusivo: Esc o un
+/// clic fuera lo cierran, como el panel de control. Hyprland pinta los popups encima.
+fn open_catcher(cx: &mut App) {
+    let s = state(cx);
+    if s.catcher.is_some() || s.catcher_pending {
+        return;
+    }
+    s.catcher_pending = true;
+    let generation = s.generation;
+    let task = cx.open_window(
+        WindowOptions {
+            titlebar: None,
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
+            app_id: Some("gpui-shell".to_string()),
+            window_background: WindowBackgroundAppearance::Transparent,
+            kind: WindowKind::LayerShell(gpui::layer_shell::LayerShellOptions {
+                namespace: "gpui-shell-input".to_string(),
+                layer: gpui::layer_shell::Layer::Top,
+                anchor: gpui::layer_shell::Anchor::TOP
+                    | gpui::layer_shell::Anchor::RIGHT
+                    | gpui::layer_shell::Anchor::BOTTOM
+                    | gpui::layer_shell::Anchor::LEFT,
+                exclusive_zone: None,
+                keyboard_interactivity: gpui::layer_shell::KeyboardInteractivity::Exclusive,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        |window, cx| cx.new(|cx| Catcher::new(window, cx)),
+    );
+    cx.spawn(async move |cx| {
+        let handle: Option<AnyWindowHandle> = task.await.ok().map(Into::into);
+        cx.update(|cx| {
+            let s = state(cx);
+            s.catcher_pending = false;
+            // Se cerró (o cambió) mientras se abría.
+            if s.generation != generation || !s.pinned {
+                if let Some(h) = handle {
+                    let _ = h.update(cx, |_, window, _| window.remove_window());
+                }
+            } else {
+                s.catcher = handle;
+            }
+        });
+    })
+    .detach();
+}
+
+struct Catcher {
+    focus: gpui::FocusHandle,
+}
+
+impl Catcher {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Catcher { focus }
+    }
+}
+
+impl Render for Catcher {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(|ev: &gpui::KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "escape" {
+                    cx.defer(close_all);
+                }
+            })
+            .on_any_mouse_down(|_, _, cx| cx.defer(close_all))
+    }
 }
 
 /// Abre el tooltip de `rect` tras `delay` y, mientras se ve, comprueba cada 150 ms
@@ -348,9 +428,12 @@ pub fn close_all(cx: &mut App) {
     s.generation += 1;
     s.pinned = false;
     s.shown_owner = 0;
-    let (tooltip, menu) = (s.tooltip.take(), s.menu.take());
+    let (tooltip, menu, catcher) = (s.tooltip.take(), s.menu.take(), s.catcher.take());
     for h in tooltip.into_iter().chain(menu.map(|(_, h)| h)) {
         close(h, cx);
+    }
+    if let Some(h) = catcher {
+        let _ = h.update(cx, |_, window, _| window.remove_window());
     }
 }
 

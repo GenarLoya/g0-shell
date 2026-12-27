@@ -4,14 +4,14 @@
 //! por id, sin los especiales. Clic: ir a ese workspace.
 
 use crate::{source::watch, theme::Theme};
-use gpui::{Context, IntoElement, Render, SharedString, Window, div, prelude::*, px};
+use gpui::{Context, Hsla, IntoElement, Render, Rgba, SharedString, Window, div, prelude::*, px};
 use serde::Deserialize;
 use std::{
     collections::HashSet,
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
     path::PathBuf,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 fn socket_dir() -> Option<PathBuf> {
@@ -150,6 +150,19 @@ fn send_state(tx: &crate::source::Tx<State>, s: State, last: &mut State) -> bool
 
 pub struct Workspaces {
     state: State,
+    /// Transición de la píldora: (workspace anterior, activo que se dibuja, desde cuándo).
+    shift: (i64, i64, Instant),
+}
+
+/// Lo que tarda la píldora en pasar de un punto a otro.
+const SHIFT_MS: f32 = 260.;
+const DOT: f32 = 8.;
+const PILL: f32 = 22.;
+
+fn mix(a: Hsla, b: Hsla, k: f32) -> Hsla {
+    let (a, b) = (Rgba::from(a), Rgba::from(b));
+    let l = |x: f32, y: f32| x + (y - x) * k;
+    Rgba { r: l(a.r, b.r), g: l(a.g, b.g), b: l(a.b, b.b), a: l(a.a, b.a) }.into()
 }
 
 impl Workspaces {
@@ -158,41 +171,64 @@ impl Workspaces {
             this.state = s;
             cx.notify();
         });
-        Workspaces { state: State::default() }
+        Workspaces { state: State::default(), shift: (0, 0, Instant::now() - Duration::from_secs(1)) }
     }
 }
 
 impl Render for Workspaces {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Theme>();
-        let (accent, green, red, bg) = (t.accent, t.green, t.red, t.bg);
+        let (accent, green, red, gray) = (t.accent, t.green, t.red, t.gray);
+        // Cambió el activo: la píldora se encoge en el anterior y crece en el nuevo.
+        if self.shift.1 != self.state.active {
+            // Al arrancar (sin activo previo) no hay transición.
+            let start = if self.shift.1 == 0 { Instant::now() - Duration::from_secs(1) } else { Instant::now() };
+            self.shift = (self.shift.1, self.state.active, start);
+        }
+        let k = (self.shift.2.elapsed().as_secs_f32() * 1000. / SHIFT_MS).min(1.);
+        if k < 1. {
+            window.request_animation_frame();
+        }
+        let e = 1. - (1. - k).powi(3); // ease-out cúbico
+        let prev = self.shift.0;
+        // Puntos: el activo se alarga en una píldora; el urgente va en rojo.
         div()
             .flex()
             .items_center()
-            .gap(px(2.))
-            .mx(px(5.))
-            .children(self.state.list.iter().map(|(id, name)| {
+            .mx(px(4.))
+            .children(self.state.list.iter().map(|(id, _)| {
                 let id = *id;
-                let ws = div()
+                let active = id == self.state.active;
+                let (w, color) = if active {
+                    (DOT + (PILL - DOT) * e, mix(gray, accent, e))
+                } else if id == prev {
+                    (PILL - (PILL - DOT) * e, mix(accent, gray, e))
+                } else {
+                    (DOT, gray)
+                };
+                let color = if self.state.urgent.contains(&id) { red } else { color };
+                // Zona de clic más grande que el punto.
+                div()
                     .id(("ws", id as usize))
-                    .px(px(7.))
-                    .py(px(1.))
-                    .rounded(px(2.))
+                    .h(px(18.))
+                    .px(px(3.))
+                    .flex()
+                    .items_center()
                     .cursor_pointer()
-                    .child(name.clone())
-                    .hover(move |s| s.bg(green).text_color(bg))
+                    .group("ws")
+                    .child(
+                        div()
+                            .h(px(DOT))
+                            .w(px(w))
+                            .rounded_full()
+                            .bg(color)
+                            .group_hover("ws", move |s| s.bg(green)),
+                    )
                     .on_click(move |_, _, _| {
                         std::thread::spawn(move || {
                             request(&format!("dispatch hl.dsp.focus({{ workspace = {id} }})"))
                         });
-                    });
-                if self.state.urgent.contains(&id) {
-                    ws.bg(red).text_color(bg)
-                } else if id == self.state.active {
-                    ws.bg(accent).text_color(bg)
-                } else {
-                    ws
-                }
+                    })
             }))
     }
 }

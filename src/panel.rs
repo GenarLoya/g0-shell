@@ -1,9 +1,9 @@
 //! Panel de control "líquido" al estilo de la configuración rápida de Windows 11.
 //!
-//! Sale de la esquina superior derecha: pegado a la barra y al borde derecho de la
-//! pantalla, con esquinas cóncavas en las dos uniones. Nace con el ancho de la bandeja
-//! y se estira hacia la izquierda y hacia abajo con un rebote elástico; al cerrarse se
-//! recoge en la esquina. Al cambiar de vista la altura se ajusta con suavidad.
+//! Sale de la esquina superior derecha: una tarjeta flotante bajo la cápsula de la
+//! derecha, alineada con su borde. Nace con el ancho de la bandeja y se estira hacia la
+//! izquierda y hacia abajo con un rebote elástico; al cerrarse se recoge hacia la
+//! bandeja. Al cambiar de vista la altura se ajusta con suavidad.
 //!
 //! Vista principal: mosaicos (Wi-Fi, Bluetooth, No molestar, tema, micrófono,
 //! captura), deslizadores de volumen y brillo, estadísticas fijables en la barra y pie
@@ -22,14 +22,14 @@
 use crate::{
     modules::tray::{battery_icon, volume_icon},
     net::{self, Action, BtDev, NetEntity, NetState, WifiNet},
-    shared::{Pins, Shared, Stat},
+    shared::Shared,
     source::{level, poll},
     theme::Theme,
     widgets::{ring_sized, run},
 };
 use gpui::{
     AnyElement, AnyWindowHandle, App, Bounds, ClickEvent, Context, FocusHandle, FontWeight, Hsla,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathBuilder, Pixels,
+    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
     Point, Render, SharedString, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds,
     WindowKind, WindowOptions, canvas, div, layer_shell::*, point, popup::*, prelude::*, px, size,
 };
@@ -794,7 +794,7 @@ impl Render for Panel {
         let x1 = popup_w;
         let x0 = lerp(x1 - self.place.start_w, x1 - W, pw);
         let h = (self.shown_h * ph).max(0.);
-        let fill = t.bar_bg();
+        let (fill, border) = (t.bar_bg(), t.border());
         let entity = cx.entity().downgrade();
 
         self.nav.borrow_mut().clear();
@@ -829,32 +829,11 @@ impl Render for Panel {
             .font_weight(FontWeight::BOLD)
             .text_color(t.fg)
             .whitespace_nowrap()
-            // Forma líquida: esquina cóncava con la barra (arriba a la izquierda) y con
-            // el borde de la pantalla (abajo a la derecha).
+            // Tarjeta flotante, como las cápsulas de la barra.
             .child(
                 canvas(
                     |_, _, _| (),
-                    move |b, _, window, _| {
-                        if h < 0.5 {
-                            return;
-                        }
-                        let o = b.origin;
-                        let p = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
-                        let f = FILLET.min(h).min((x1 - x0) / 2.);
-                        let r = RADIUS.min(h / 2.).min((x1 - x0) / 2.);
-                        let mut path = PathBuilder::fill();
-                        path.move_to(p(x0 - f, 0.));
-                        path.curve_to(p(x0, f), p(x0, 0.));
-                        path.line_to(p(x0, h - r));
-                        path.curve_to(p(x0 + r, h), p(x0, h));
-                        path.line_to(p(x1 - f, h));
-                        path.curve_to(p(x1, h + f), p(x1, h));
-                        path.line_to(p(x1, 0.));
-                        path.close();
-                        if let Ok(path) = path.build() {
-                            window.paint_path(path, fill);
-                        }
-                    },
+                    move |b, _, window, _| crate::liquid::paint_card(window, b.origin, (x0, x1), h, RADIUS, fill, border),
                 )
                 .absolute()
                 .size_full(),
@@ -1213,17 +1192,15 @@ impl Panel {
                 c.child(self.slider(Slider::Brightness, "\u{F00DF}", b, false, t, cx))
             });
 
-        // Estadísticas fijables en la barra. La batería, con forma de pila.
+        // Estadísticas (siempre en la barra; su gráfica se abre desde allí).
         let charging = bat.as_ref().is_some_and(|b| b.status == "Charging");
-        let stats: Vec<(Option<Stat>, &str, String, AnyElement)> = vec![
+        let stats: Vec<(&str, String, AnyElement)> = vec![
             (
-                Some(Stat::Cpu),
                 "CPU",
                 format!("{cpu}%"),
                 ring_sized(cpu, t.ramp_color(&t.cpu, level(cpu, 11)), 28., 3.5).into_any_element(),
             ),
             (
-                Some(Stat::Mem),
                 "Memory",
                 format!("{mem_gib:.1} GB"),
                 ring_sized(mem_pct, t.ramp_color(&t.mem, level(mem_pct, 11)), 28., 3.5).into_any_element(),
@@ -1231,18 +1208,7 @@ impl Panel {
         ];
         let card_w = (W - 2. * PAD - 8.) / 2.;
         let mut cards = div().flex().flex_wrap().gap(px(8.));
-        for (stat, name, value, gauge) in stats {
-            let pinned = stat.is_some_and(|s| Pins::is_pinned(cx, s));
-            let pin = stat.map(|stat| {
-                self.button(
-                    ("pin", stat as usize),
-                    if pinned { "\u{F0403}" } else { "\u{F0931}" },
-                    if pinned { t.accent } else { t.gray },
-                    t,
-                    act(move |_, cx| Pins::toggle(cx, stat)),
-                    cx,
-                )
-            });
+        for (name, value, gauge) in stats {
             cards = cards.child(
                 div()
                     .w(px(card_w))
@@ -1260,8 +1226,7 @@ impl Panel {
                             .flex_col()
                             .child(div().text_size(px(10.)).text_color(t.gray).child(name))
                             .child(value),
-                    )
-                    .children(pin),
+                    ),
             );
         }
 
@@ -1717,7 +1682,8 @@ pub fn open(
     cx: &mut App,
 ) -> gpui::Task<anyhow::Result<AnyWindowHandle>> {
     let popup_w = W + FILLET;
-    let x = f32::from(bar.width) - popup_w;
+    // El borde derecho de la tarjeta (el de la ventana) alineado con el de la cápsula.
+    let x = f32::from(bar.width) - crate::bar::SIDE - popup_w;
     let start_w = f32::from(tray.size.width).clamp(20., W);
     let place = Placement { parent, x, start_w, bar };
     let (bar_w, bar_h) = (f32::from(place.bar.width), f32::from(place.bar.height));
@@ -1734,7 +1700,7 @@ pub fn open(
             kind: WindowKind::AnchoredPopup(PopupOptions {
                 parent: place.parent,
                 // Toda la barra; el popup se coloca a mano con `offset` desde su esquina
-                // inferior izquierda, 1px hacia arriba para tapar el borde de la barra.
+                // inferior izquierda, separado de la cápsula.
                 anchor_rect: Bounds {
                     origin: point(px(0.), px(0.)),
                     size: size(px(bar_w), px(bar_h)),
@@ -1742,7 +1708,7 @@ pub fn open(
                 anchor: PopupAnchor::BottomLeft,
                 gravity: PopupGravity::BottomRight,
                 constraint_adjustment: PopupConstraintAdjustment::empty(),
-                offset: point(px(place.x), px(-1.)),
+                offset: point(px(place.x), px(crate::bar::POPUP_GAP)),
                 // Sin grab: el teclado y los clics de fuera los recoge `Catcher`.
                 grab: false,
             }),
