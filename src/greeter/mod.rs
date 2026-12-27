@@ -634,11 +634,7 @@ impl Render for Greeter {
                     // Desbloquear (también en --demo): cerrar todas las superficies de
                     // bloqueo (una por pantalla). Al cerrarse la última, gpui levanta el
                     // bloqueo y el programa termina.
-                    cx.defer(|cx| {
-                        for w in cx.windows() {
-                            let _ = w.update(cx, |_, window, _| window.remove_window());
-                        }
-                    });
+                    cx.defer(crate::lock::unlock);
                 } else if self.backend.is_demo() {
                     // Prueba: vuelve a empezar (con la intro) como si se hubiera cerrado la sesión.
                     self.password.clear();
@@ -1151,6 +1147,15 @@ impl Render for Greeter {
 
 /// `gpui-shell greeter [--demo]`.
 pub fn run(args: &[String]) -> i32 {
+    if args.first().is_some_and(|a| a == "sync") {
+        return match backend::sync(args.get(1).map(std::path::Path::new)) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("gpui-shell greeter sync: {e}");
+                1
+            }
+        };
+    }
     let demo = args.iter().any(|a| a == "--demo");
     let backend = Backend::detect(demo);
     if !demo && backend.is_demo() {
@@ -1209,38 +1214,45 @@ pub fn run_lock(args: &[String]) -> i32 {
     }
     application().run(move |cx: &mut App| {
         Theme::init(cx);
-        let mut displays = cx.displays();
-        if displays.is_empty() {
-            eprintln!("gpui-shell lock: no hay pantallas");
-        }
-        let first = displays.first().map(|d| d.id());
-        displays.sort_by_key(|d| Some(d.id()) != first);
-        for (i, display) in displays.into_iter().enumerate() {
-            let mut options = crate::lock::lock_window_options();
-            options.display_id = Some(display.id());
-            let backend = backend.clone();
-            // Solo importa si falla: sin superficie de bloqueo no hay nada que hacer.
-            let failed = |e: anyhow::Error, cx: &mut gpui::AsyncApp| {
-                eprintln!("gpui-shell lock: no pude bloquear: {e}");
-                cx.update(|cx| cx.quit());
-            };
-            if i == 0 {
-                let task = cx.open_window(options, move |window, cx| cx.new(|cx| Greeter::new(backend, window, cx)));
-                cx.spawn(async move |cx| {
-                    if let Err(e) = task.await {
-                        failed(e, cx);
-                    }
-                })
-            } else {
-                let task = cx.open_window(options, |_, cx| cx.new(|_| LockBackdrop));
-                cx.spawn(async move |cx| {
-                    if let Err(e) = task.await {
-                        failed(e, cx);
-                    }
-                })
-            }
-            .detach();
-        }
+        // Primero las ventanas se desvanecen (reveal.lua); luego el bloqueo.
+        crate::lock::conceal_then(cx, move |cx| open_locks(cx, backend));
     });
     0
+}
+
+/// Una superficie de bloqueo por pantalla: la primera con el formulario.
+fn open_locks(cx: &mut App, backend: Backend) {
+    let mut displays = cx.displays();
+    if displays.is_empty() {
+        eprintln!("gpui-shell lock: no hay pantallas");
+    }
+    let first = displays.first().map(|d| d.id());
+    displays.sort_by_key(|d| Some(d.id()) != first);
+    for (i, display) in displays.into_iter().enumerate() {
+        let mut options = crate::lock::lock_window_options();
+        options.display_id = Some(display.id());
+        let backend = backend.clone();
+        // Solo importa si falla: sin superficie de bloqueo no hay nada que hacer.
+        let failed = |e: anyhow::Error, cx: &mut gpui::AsyncApp| {
+            eprintln!("gpui-shell lock: no pude bloquear: {e}");
+            crate::lock::unconceal();
+            cx.update(|cx| cx.quit());
+        };
+        if i == 0 {
+            let task = cx.open_window(options, move |window, cx| cx.new(|cx| Greeter::new(backend, window, cx)));
+            cx.spawn(async move |cx| {
+                if let Err(e) = task.await {
+                    failed(e, cx);
+                }
+            })
+        } else {
+            let task = cx.open_window(options, |_, cx| cx.new(|_| LockBackdrop));
+            cx.spawn(async move |cx| {
+                if let Err(e) = task.await {
+                    failed(e, cx);
+                }
+            })
+        }
+        .detach();
+    }
 }

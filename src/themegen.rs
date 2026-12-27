@@ -706,6 +706,12 @@ pub fn apply(wall: Option<&Path>, mode_: Option<Mode>, notify: bool) {
     if let Some(zed) = p.as_ref().map(render_zed).or_else(zed_aura) {
         write_if_changed(&config().join("zed/themes/dynamic.json"), &zed);
     }
+    // El greeter (otro usuario) lee tema y fondo de su carpeta compartida.
+    if Path::new(crate::greeter::backend::SHARED_DIR).is_dir() {
+        if let Err(e) = crate::greeter::backend::sync(wall) {
+            eprintln!("greeter sync: {e}");
+        }
+    }
     if notify {
         let (title, body) = match &p {
             None => ("Theme: Aura".to_string(), String::new()),

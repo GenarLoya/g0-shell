@@ -109,3 +109,63 @@ pub fn run_test() -> i32 {
     });
     0
 }
+
+/// reveal.lua (~/.config/hypr/modules) cargado en Hyprland: las ventanas se desvanecen
+/// al bloquear y vuelven al desbloquear. Lo decide `conceal_then`.
+static REVEAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn reveal() -> bool {
+    REVEAL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn hypr_eval(code: &str) -> bool {
+    std::process::Command::new("hyprctl")
+        .args(["eval", code])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "ok")
+}
+
+/// Al bloquear: lo que tardan las ventanas en desvanecerse antes de que entre el bloqueo.
+const CONCEAL_MS: u64 = 300;
+/// Al desbloquear: lo que tardan en volver a ser opacas.
+const REVEAL_MS: u64 = 550;
+
+/// Bloquear. Con reveal.lua: las ventanas se desvanecen y después llama a `then`, que
+/// abre el bloqueo sobre el fondo ya vacío. Sin reveal.lua, `then` enseguida.
+pub fn conceal_then(cx: &mut App, then: impl FnOnce(&mut App) + 'static) {
+    let ok = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() && hypr_eval(&format!("g0_conceal({CONCEAL_MS})"));
+    REVEAL.store(ok, std::sync::atomic::Ordering::Relaxed);
+    if !ok {
+        then(cx);
+        return;
+    }
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_millis(CONCEAL_MS)).await;
+        let _ = cx.update(then);
+    })
+    .detach();
+}
+
+/// Si el bloqueo no llega a abrirse, las ventanas vuelven.
+pub fn unconceal() {
+    if reveal() {
+        hypr_eval("g0_unlocked(300)");
+    }
+}
+
+/// Desbloquear: las ventanas empiezan a volver (aún bajo el bloqueo, un instante) y se
+/// cierran las superficies de bloqueo; al cerrarse la última se suelta el bloqueo y el
+/// programa termina.
+pub fn unlock(cx: &mut App) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if reveal() {
+            hypr_eval(&format!("g0_unlocked({REVEAL_MS})"));
+        }
+        for w in cx.windows() {
+            let _ = w.update(cx, |_, window, _| window.remove_window());
+        }
+    });
+}

@@ -292,6 +292,11 @@ pub fn wallpaper(backend: &Backend) -> Option<PathBuf> {
 /// Versión desenfocada del fondo (pequeña: gpui la estira y queda aún más suave).
 /// Se guarda junto al original si se puede y si no en /tmp; devuelve su ruta.
 pub fn blurred(src: &Path) -> Option<PathBuf> {
+    // `greeter sync` ya lo deja hecho al lado del fondo compartido.
+    let pre = src.with_file_name(format!("{}-blur.png", src.file_stem()?.to_string_lossy()));
+    if src.starts_with(SHARED_DIR) && pre.is_file() {
+        return Some(pre);
+    }
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let stem = src.file_stem()?.to_string_lossy().to_string();
     let out = dir.join(format!("gpui-greeter-{stem}-blur.png"));
@@ -312,6 +317,9 @@ pub fn blurred(src: &Path) -> Option<PathBuf> {
 /// Copia del fondo al tamaño de la pantalla (cabe en 1920×1920), en caché junto al
 /// desenfocado: un 5K tarda demasiado en decodificarse para el primer fotograma.
 pub fn screen_copy(src: &Path) -> Option<PathBuf> {
+    if src.starts_with(SHARED_DIR) {
+        return Some(src.to_path_buf()); // `greeter sync` ya lo guarda a tamaño de pantalla
+    }
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     let stem = src.file_stem()?.to_string_lossy().to_string();
     let out = dir.join(format!("gpui-greeter-{stem}-screen.png"));
@@ -331,4 +339,44 @@ pub fn render_image(path: &Path) -> Option<std::sync::Arc<gpui::RenderImage>> {
         px.0.swap(0, 2);
     }
     Some(std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(rgba)])))
+}
+
+/// `gpui-shell greeter sync [fondo]`: copia el tema y el fondo (a tamaño de pantalla y
+/// desenfocado) a /var/lib/gpui-greeter, de donde los lee el greeter, que corre como
+/// otro usuario. `theme apply` lo llama solo cuando esa carpeta existe.
+pub fn sync(wall: Option<&Path>) -> Result<(), String> {
+    let dir = Path::new(SHARED_DIR);
+    if !dir.is_dir() {
+        return Err(format!("{SHARED_DIR} no existe"));
+    }
+    let put = |name: &str, write: &dyn Fn(&Path) -> Result<(), String>| {
+        let tmp = dir.join(format!(".{name}.tmp"));
+        write(&tmp)?;
+        std::fs::rename(&tmp, dir.join(name)).map_err(|e| format!("{name}: {e}"))
+    };
+    let theme = crate::theme::Theme::path();
+    if theme.is_file() {
+        put("colors.json", &|t| std::fs::copy(&theme, t).map(|_| ()).map_err(|e| format!("colors.json: {e}")))?;
+    }
+    let wall = match wall {
+        Some(w) => Some(w.to_path_buf()),
+        None => wallpaper(&Backend::Lock { demo: true }),
+    };
+    if let Some(src) = wall.filter(|w| w.is_file()) {
+        let img = image::open(&src).map_err(|e| format!("{}: {e}", src.display()))?;
+        let screen = img.resize(1920, 1920, image::imageops::FilterType::Triangle);
+        let small = screen.resize(480, 480, image::imageops::FilterType::Triangle);
+        let soft = image::imageops::blur(&small.to_rgba8(), 6.);
+        let png = image::ImageFormat::Png;
+        put("wallpaper.png", &|t| screen.save_with_format(t, png).map_err(|e| e.to_string()))?;
+        put("wallpaper-blur.png", &|t| soft.save_with_format(t, png).map_err(|e| e.to_string()))?;
+        // Fondos de otras versiones (wallpaper.jpg…) confundirían a `wallpaper()`.
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.file_stem().is_some_and(|s| s == "wallpaper") && p.extension().is_some_and(|x| x != "png") {
+                let _ = std::fs::remove_file(p);
+            }
+        }
+    }
+    Ok(())
 }
