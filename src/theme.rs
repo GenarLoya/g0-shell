@@ -116,7 +116,12 @@ impl Theme {
 
     /// Aura + lo que haya en colors.json (si existe y es válido).
     pub fn load() -> Self {
-        let Ok(text) = std::fs::read_to_string(Self::path()) else {
+        Self::load_from(&Self::path())
+    }
+
+    /// Aura + lo que haya en un colors.json concreto (el greeter lee el compartido).
+    pub fn load_from(path: &std::path::Path) -> Self {
+        let Ok(text) = std::fs::read_to_string(path) else {
             return Theme::default();
         };
         match serde_json::from_str(&text) {

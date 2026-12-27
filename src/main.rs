@@ -5,12 +5,15 @@
 
 mod bar;
 mod elephant;
+mod greeter;
 mod icons;
 mod launcher;
 mod liquid;
+mod lock;
 mod modules;
 mod net;
 mod notify;
+mod pam;
 mod panel;
 mod popup;
 mod shared;
@@ -106,6 +109,18 @@ fn main() {
     // `gpui-shell theme …`: el generador del tema, sin hablar con la barra.
     if args.first().is_some_and(|a| a == "theme") {
         std::process::exit(themegen::cli(&args[1..]));
+    }
+    // `gpui-shell lock [--demo]`: pantalla de bloqueo (greeter/ + lock.rs + pam.rs).
+    if args.first().is_some_and(|a| a == "lock") {
+        std::process::exit(greeter::run_lock(&args[1..]));
+    }
+    // `gpui-shell lock-test`: prueba del bloqueo (lock.rs): bloquea 5 s y desbloquea sola.
+    if args.first().is_some_and(|a| a == "lock-test") {
+        std::process::exit(lock::run_test());
+    }
+    // `gpui-shell greeter [--demo]`: pantalla de inicio de sesión (greeter/).
+    if args.first().is_some_and(|a| a == "greeter") {
+        std::process::exit(greeter::run(&args[1..]));
     }
     if !args.is_empty() {
         send_command(&args);
