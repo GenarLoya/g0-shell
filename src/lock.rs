@@ -112,60 +112,141 @@ pub fn run_test() -> i32 {
 
 /// reveal.lua (~/.config/hypr/modules) cargado en Hyprland: las ventanas se desvanecen
 /// al bloquear y vuelven al desbloquear. Lo decide `conceal_then`.
-static REVEAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+// ---------------------------------------------------------------- Fundido de las ventanas
 
-fn reveal() -> bool {
-    REVEAL.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-fn hypr_eval(code: &str) -> bool {
-    std::process::Command::new("hyprctl")
-        .args(["eval", code])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "ok")
-}
+// Al bloquear las ventanas se desvanecen y al desbloquear vuelven, igual en cualquier
+// compositor (Hyprland, niri...): encima de ellas y debajo de la barra, un velo con el
+// fondo de pantalla aparece y desaparece.
 
 /// Al bloquear: lo que tardan las ventanas en desvanecerse antes de que entre el bloqueo.
 const CONCEAL_MS: u64 = 300;
 /// Al desbloquear: lo que tardan en volver a ser opacas.
 const REVEAL_MS: u64 = 550;
 
-/// Bloquear. Con reveal.lua: las ventanas se desvanecen y después llama a `then`, que
-/// abre el bloqueo sobre el fondo ya vacío. Sin reveal.lua, `then` enseguida.
-pub fn conceal_then(cx: &mut App, then: impl FnOnce(&mut App) + 'static) {
-    let ok = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() && hypr_eval(&format!("g0_conceal({CONCEAL_MS})"));
-    REVEAL.store(ok, std::sync::atomic::Ordering::Relaxed);
-    if !ok {
-        then(cx);
-        return;
+/// El velo: el fondo de pantalla (la misma copia que muestra el bloqueo, nítida) con una
+/// opacidad que va de `from` a `to` en `ms`.
+struct Veil {
+    img: Option<std::sync::Arc<gpui::RenderImage>>,
+    from: f32,
+    to: f32,
+    start: Instant,
+    ms: u64,
+}
+
+impl Veil {
+    fn alpha(&self) -> f32 {
+        let t = (self.start.elapsed().as_secs_f32() * 1000. / self.ms.max(1) as f32).min(1.);
+        // Suave en los dos extremos.
+        let e = t * t * (3. - 2. * t);
+        self.from + (self.to - self.from) * e
     }
+
+    fn fade(&mut self, to: f32, ms: u64, cx: &mut Context<Self>) {
+        self.from = self.alpha();
+        self.to = to;
+        self.ms = ms;
+        self.start = Instant::now();
+        cx.notify();
+    }
+}
+
+impl Render for Veil {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let a = self.alpha();
+        if (a - self.to).abs() > 1e-3 {
+            window.request_animation_frame();
+        }
+        // El velo respeta la zona de la barra (arriba): la imagen se coloca a tamaño de
+        // pantalla, subida lo que mide esa franja, para que coincida con el fondo real.
+        let vp = window.viewport_size();
+        let screen = window.display(cx).map(|d| d.bounds().size).unwrap_or(vp);
+        let dy = (screen.height - vp.height).max(px(0.));
+        let bg = cx.global::<Theme>().bg;
+        div().size_full().relative().overflow_hidden().child(match self.img.clone() {
+            Some(i) => div()
+                .absolute()
+                .top(-dy)
+                .left(px(0.))
+                .w(screen.width)
+                .h(screen.height)
+                .opacity(a)
+                .child(gpui::img(i).size_full().object_fit(gpui::ObjectFit::Cover))
+                .into_any_element(),
+            None => div().absolute().size_full().bg(Hsla { a, ..bg }).into_any_element(),
+        })
+    }
+}
+
+thread_local! {
+    static VEIL_WINDOW: std::cell::RefCell<Option<gpui::WindowHandle<Veil>>> = const { std::cell::RefCell::new(None) };
+}
+
+fn veil() -> Option<gpui::WindowHandle<Veil>> {
+    VEIL_WINDOW.with(|v| *v.borrow())
+}
+
+/// Bloquear: el velo con `wallpaper` (la copia del fondo que usa el bloqueo) cubre las
+/// ventanas y después llama a `then`, que abre el bloqueo.
+pub fn conceal_then(cx: &mut App, wallpaper: Option<std::path::PathBuf>, then: impl FnOnce(&mut App) + 'static) {
+    let img = wallpaper.as_deref().and_then(crate::greeter::backend::render_image);
+    let task = cx.open_window(
+        WindowOptions {
+            titlebar: None,
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
+            app_id: Some("gpui-shell".to_string()),
+            window_background: WindowBackgroundAppearance::Transparent,
+            focus: false,
+            kind: WindowKind::LayerShell(LayerShellOptions {
+                // Fuera de "gpui-shell*": las reglas de blur de esas capas taparían las ventanas.
+                namespace: "gpui-veil".to_string(),
+                layer: Layer::Top,
+                anchor: Anchor::TOP | Anchor::RIGHT | Anchor::BOTTOM | Anchor::LEFT,
+                // Respeta la zona de la barra: la barra queda a la vista, como en Hyprland.
+                exclusive_zone: None,
+                keyboard_interactivity: KeyboardInteractivity::None,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        move |_, cx| cx.new(|_| Veil { img, from: 0., to: 1., start: Instant::now(), ms: CONCEAL_MS }),
+    );
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(Duration::from_millis(CONCEAL_MS)).await;
+        match task.await {
+            Ok(handle) => {
+                VEIL_WINDOW.with(|v| *v.borrow_mut() = Some(handle));
+                // El velo ya está en pantalla: que se complete el fundido y luego el bloqueo.
+                let _ = handle.update(cx, |veil, _, cx| veil.fade(1., CONCEAL_MS, cx));
+                cx.background_executor().timer(Duration::from_millis(CONCEAL_MS)).await;
+            }
+            Err(e) => eprintln!("gpui-shell lock: sin velo ({e}); bloqueo sin fundido"),
+        }
         let _ = cx.update(then);
     })
     .detach();
 }
 
-/// Si el bloqueo no llega a abrirse, las ventanas vuelven.
-pub fn unconceal() {
-    if reveal() {
-        hypr_eval("g0_unlocked(300)");
-    }
-}
-
-/// Desbloquear: las ventanas empiezan a volver (aún bajo el bloqueo, un instante) y se
-/// cierran las superficies de bloqueo; al cerrarse la última se suelta el bloqueo y el
-/// programa termina.
+/// Desbloquear: se cierran las superficies de bloqueo (al cerrarse la última se suelta el
+/// bloqueo) y el velo, ya opaco debajo, se desvanece; después el programa termina.
 pub fn unlock(cx: &mut App) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        if reveal() {
-            hypr_eval(&format!("g0_unlocked({REVEAL_MS})"));
-        }
+        let veil = veil();
+        let veil_id = veil.map(|v| gpui::AnyWindowHandle::from(v).window_id());
         for w in cx.windows() {
-            let _ = w.update(cx, |_, window, _| window.remove_window());
+            if Some(w.window_id()) != veil_id {
+                let _ = w.update(cx, |_, window, _| window.remove_window());
+            }
+        }
+        if let Some(veil) = veil {
+            let _ = veil.update(cx, |v, _, cx| v.fade(0., REVEAL_MS, cx));
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(Duration::from_millis(REVEAL_MS + 50)).await;
+                let _ = cx.update(|cx| {
+                    let _ = veil.update(cx, |_, window, _| window.remove_window());
+                    cx.quit();
+                });
+            })
+            .detach();
         }
     });
 }

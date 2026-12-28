@@ -1,5 +1,5 @@
 //! Generador del tema de colores: barra, Hyprland,
-//! Walker, Ghostty, kitty y Zed.
+//! kitty y Zed.
 //!
 //! Dos modos (se guarda en ~/.config/theme/mode):
 //!   aura  -> paleta Aura fija: borra los archivos generados y cada programa usa sus
@@ -16,10 +16,8 @@
 //! Archivos generados solo en modo auto, cada uno en la carpeta `.gen` (ignorada por
 //! git) de la config de su programa. Si no existen, cada programa usa Aura:
 //!   ~/.config/gpui-shell/.gen/colors.json          colores de la barra (la barra vigila el archivo)
-//!   ~/.config/walker/themes/dynamic/.gen/colors.css
 //!   ~/.config/hypr/.gen/colors.lua                 bordes de ventana
-//!   ~/.config/ghostty/.gen/colors.ghostty          colores de la terminal
-//!   ~/.config/kitty/.gen/colors.conf               colores de la terminal (kitty)
+//!   ~/.config/kitty/.gen/colors.conf               colores de la terminal
 //!
 //! Zed es la excepción: su settings.json usa siempre el tema "Dynamic", así que
 //! ~/.config/zed/themes/dynamic.json (fuera de .gen: Zed solo lee themes/; también
@@ -55,12 +53,10 @@ fn cache() -> PathBuf {
     env_dir("XDG_CACHE_HOME", ".cache").join("theme")
 }
 
-fn generated() -> [PathBuf; 5] {
+fn generated() -> [PathBuf; 3] {
     let c = config();
     [
-        c.join("walker/themes/dynamic/.gen/colors.css"),
         c.join("hypr/.gen/colors.lua"),
-        c.join("ghostty/.gen/colors.ghostty"),
         crate::theme::Theme::path(),
         c.join("kitty/.gen/colors.conf"),
     ]
@@ -443,22 +439,6 @@ pub fn gpui_colors(p: &Palette, mode: Mode) -> Value {
 
 fn render(p: &Palette, mode: Mode) -> Vec<(PathBuf, String)> {
     let m = mode.name();
-    let head = format!("/* Generado por gpui-shell theme (modo {m}). No editar. */\n");
-    let walker_css = head
-        + &[
-            ("window_bg_color", p.bg.clone()),
-            ("surface_color", p.surface.clone()),
-            ("accent_bg_color", p.accent.clone()),
-            ("border_color", format!("alpha({}, 0.8)", p.border)),
-            ("theme_fg_color", p.fg.clone()),
-            ("muted_fg_color", p.muted.clone()),
-            ("error_bg_color", p.red.clone()),
-            ("error_fg_color", p.bg.clone()),
-            ("success_color", p.green.clone()),
-        ]
-        .iter()
-        .map(|(k, v)| format!("@define-color {k:<16} {v};\n"))
-        .collect::<String>();
     let hypr_lua = format!(
         "-- Generado por gpui-shell theme (modo {m}). No editar.\nreturn {{\n    active_border = \"{}\",\n    inactive_border = \"{}\",\n}}\n",
         p.accent, p.inactive_border
@@ -466,13 +446,6 @@ fn render(p: &Palette, mode: Mode) -> Vec<(PathBuf, String)> {
     let mut ansi = vec![&p.surface, &p.red, &p.green, &p.orange, &p.blue, &p.pink, &p.cyan, &p.fg, &p.muted];
     // 9-15: los brillantes, iguales a los normales.
     ansi.extend([&p.red, &p.green, &p.orange, &p.blue, &p.pink, &p.cyan, &p.fg]);
-    let mut ghostty = format!(
-        "# Generado por gpui-shell theme (modo {m}). No editar.\nbackground = {}\nforeground = {}\ncursor-color = {}\nselection-background = {}\nselection-foreground = {}\n",
-        p.bg, p.fg, p.accent, p.border, p.fg
-    );
-    for (i, c) in ansi.iter().enumerate() {
-        ghostty += &format!("palette = {i}={c}\n");
-    }
     let mut kitty = format!(
         "# Generado por gpui-shell theme (modo {m}). No editar.\nbackground {}\nforeground {}\ncursor {}\nselection_background {}\nselection_foreground {}\n",
         p.bg, p.fg, p.accent, p.border, p.fg
@@ -481,7 +454,7 @@ fn render(p: &Palette, mode: Mode) -> Vec<(PathBuf, String)> {
         kitty += &format!("color{i} {c}\n");
     }
     let gpui = serde_json::to_string_pretty(&gpui_colors(p, mode)).unwrap_or_default() + "\n";
-    generated().into_iter().zip([walker_css, hypr_lua, ghostty, gpui, kitty]).collect()
+    generated().into_iter().zip([hypr_lua, gpui, kitty]).collect()
 }
 
 fn write_if_changed(path: &Path, text: &str) -> bool {
@@ -501,21 +474,17 @@ fn quiet(cmd: &str, args: &[&str]) {
 }
 
 fn reload_apps(changed: &[PathBuf]) {
-    let [_, hypr_lua, ghostty, _, kitty] = generated();
+    let [hypr_lua, _, kitty] = generated();
     if changed.contains(&hypr_lua) && std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
         // En vivo, sin recargar toda la config: vuelve a ejecutar theme.lua, que lee
         // colors.lua o, si no existe, usa Aura.
         quiet("hyprctl", &["eval", r#"dofile(os.getenv("HOME") .. "/.config/hypr/modules/theme.lua")"#]);
     }
-    if changed.contains(&ghostty) {
-        // Ghostty recarga su config (y colors.ghostty) en todas sus ventanas con SIGUSR2.
-        quiet("pkill", &["-USR2", "-x", "ghostty"]);
-    }
     if changed.contains(&kitty) {
         // kitty recarga kitty.conf (y con él colors.conf) con SIGUSR1.
         quiet("pkill", &["-USR1", "-x", "kitty"]);
     }
-    // Walker y gpui-shell vigilan sus archivos del tema y recargan solos.
+    // gpui-shell vigila su archivo del tema y recarga solo.
 }
 
 // ---------------------------------------------------------------- Zed

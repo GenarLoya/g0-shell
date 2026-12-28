@@ -1208,14 +1208,22 @@ pub fn run_lock(args: &[String]) -> i32 {
     let backend = Backend::Lock { demo };
     // Preparar las copias del fondo (nítida y desenfocada) antes de pedir el bloqueo: así
     // la pantalla no se queda en negro mientras se decodifica el original.
-    if let Some(src) = backend::wallpaper(&backend) {
-        let _ = backend::screen_copy(&src);
+    let screen = backend::wallpaper(&backend).and_then(|src| {
         let _ = backend::blurred(&src);
-    }
+        backend::screen_copy(&src)
+    });
     application().run(move |cx: &mut App| {
         Theme::init(cx);
-        // Primero las ventanas se desvanecen (reveal.lua); luego el bloqueo.
-        crate::lock::conceal_then(cx, move |cx| open_locks(cx, backend));
+        // Primero las ventanas se desvanecen (el velo); luego el bloqueo.
+        crate::lock::conceal_then(cx, screen, move |cx| open_locks(cx, backend));
+        // Prueba (solo con --demo): GPUI_SHELL_DEMO_UNLOCK=segundos desbloquea sola.
+        if let Some(secs) = std::env::var("GPUI_SHELL_DEMO_UNLOCK").ok().and_then(|v| v.parse::<f32>().ok()).filter(|_| demo) {
+            cx.spawn(async move |cx| {
+                cx.background_executor().timer(Duration::from_secs_f32(secs)).await;
+                let _ = cx.update(crate::lock::unlock);
+            })
+            .detach();
+        }
     });
     0
 }
@@ -1235,7 +1243,7 @@ fn open_locks(cx: &mut App, backend: Backend) {
         // Solo importa si falla: sin superficie de bloqueo no hay nada que hacer.
         let failed = |e: anyhow::Error, cx: &mut gpui::AsyncApp| {
             eprintln!("gpui-shell lock: no pude bloquear: {e}");
-            crate::lock::unconceal();
+            // El velo, si lo hay, se va con el proceso.
             cx.update(|cx| cx.quit());
         };
         if i == 0 {
