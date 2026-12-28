@@ -13,15 +13,17 @@
 //!   gpui-shell theme mode             imprime el modo actual
 //!   gpui-shell theme show [fondo]     imprime la paleta calculada de un fondo (sin escribir nada)
 //!
-//! Archivos generados solo en modo auto (no versionados). Si no existen, cada programa usa Aura:
-//!   ~/.config/gpui-shell/colors.json          colores de la barra (la barra vigila el archivo)
-//!   ~/.config/walker/themes/dynamic/colors.css
-//!   ~/.config/hypr/modules/colors.lua         bordes de ventana
-//!   ~/.config/ghostty/colors.ghostty          colores de la terminal
-//!   ~/.config/kitty/colors.conf               colores de la terminal (kitty)
+//! Archivos generados solo en modo auto, cada uno en la carpeta `.gen` (ignorada por
+//! git) de la config de su programa. Si no existen, cada programa usa Aura:
+//!   ~/.config/gpui-shell/.gen/colors.json          colores de la barra (la barra vigila el archivo)
+//!   ~/.config/walker/themes/dynamic/.gen/colors.css
+//!   ~/.config/hypr/.gen/colors.lua                 bordes de ventana
+//!   ~/.config/ghostty/.gen/colors.ghostty          colores de la terminal
+//!   ~/.config/kitty/.gen/colors.conf               colores de la terminal (kitty)
 //!
 //! Zed es la excepción: su settings.json usa siempre el tema "Dynamic", así que
-//! ~/.config/zed/themes/dynamic.json se escribe en los dos modos (en aura, copia de
+//! ~/.config/zed/themes/dynamic.json (fuera de .gen: Zed solo lee themes/; también
+//! ignorado por git) se escribe en los dos modos (en aura, copia de
 //! themes/aura-blur.json con ese nombre). Zed recarga los temas al cambiar el archivo.
 
 use serde::{Deserialize, Serialize};
@@ -56,11 +58,11 @@ fn cache() -> PathBuf {
 fn generated() -> [PathBuf; 5] {
     let c = config();
     [
-        c.join("walker/themes/dynamic/colors.css"),
-        c.join("hypr/modules/colors.lua"),
-        c.join("ghostty/colors.ghostty"),
-        c.join("gpui-shell/colors.json"),
-        c.join("kitty/colors.conf"),
+        c.join("walker/themes/dynamic/.gen/colors.css"),
+        c.join("hypr/.gen/colors.lua"),
+        c.join("ghostty/.gen/colors.ghostty"),
+        crate::theme::Theme::path(),
+        c.join("kitty/.gen/colors.conf"),
     ]
 }
 
