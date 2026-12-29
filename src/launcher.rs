@@ -156,7 +156,7 @@ fn paste_into_active(image: bool) {
     if let Err(e) = Command::new("hyprctl")
         .args(["dispatch", &format!("hl.dsp.send_shortcut({{ mods = \"{mods}\", key = \"V\" }})")])
         .output() {
-        log::warn!("pegar: {e}");
+        log::warn!("paste: {e}");
     }
 }
 
@@ -505,7 +505,7 @@ impl Launcher {
         let image = item.preview_type == "file";
         let task = cx.background_executor().spawn(async move {
             if let Err(e) = elephant::activate(&item, &action, &text) {
-                log::warn!("elephant: activar {}: {e}", item.identifier);
+                log::warn!("elephant: activate {}: {e}", item.identifier);
             } else if paste {
                 paste_into_active(image);
             }

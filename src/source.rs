@@ -25,7 +25,7 @@ pub fn watch<E: 'static, T: Send + 'static>(
     std::thread::Builder::new()
         .name(format!("g0-shell-{name}"))
         .spawn(move || producer(tx))
-        .expect("no se pudo crear el hilo");
+        .expect("could not create the thread");
     cx.spawn(async move |this, cx| {
         while let Some(v) = rx.next().await {
             if this.update(cx, |e, cx| apply(e, v, cx)).is_err() {

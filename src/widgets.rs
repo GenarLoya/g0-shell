@@ -137,6 +137,6 @@ pub fn run(cmd: &str) {
         Ok(mut child) => {
             std::thread::spawn(move || child.wait());
         }
-        Err(e) => eprintln!("g0-shell: no pude lanzar `{cmd}`: {e}"),
+        Err(e) => eprintln!("g0-shell: could not launch `{cmd}`: {e}"),
     }
 }

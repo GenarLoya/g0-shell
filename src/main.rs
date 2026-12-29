@@ -5,9 +5,11 @@
 //! (Hyprland le aplica blur: ~/.config/hypr/modules/g0-shell.lua).
 
 mod bar;
+mod dot;
 mod elephant;
 mod greeter;
 mod icons;
+mod install;
 mod launcher;
 mod liquid;
 mod lock;
@@ -51,7 +53,7 @@ fn send_command(args: &[String]) -> ! {
             std::process::exit(0)
         }
         Err(e) => {
-            eprintln!("g0-shell no está en marcha: {e}");
+            eprintln!("g0-shell is not running: {e}");
             std::process::exit(1)
         }
     }
@@ -64,7 +66,7 @@ fn listen(cx: &mut App) {
     let path = socket_path();
     let _ = std::fs::remove_file(&path);
     let Ok(listener) = std::os::unix::net::UnixListener::bind(&path) else {
-        log::warn!("no se pudo crear {}", path.display());
+        log::warn!("could not create {}", path.display());
         return;
     };
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<String>();
@@ -121,6 +123,13 @@ fn main() {
     // `g0-shell theme …`: el generador del tema, sin hablar con la barra.
     if args.first().is_some_and(|a| a == "theme") {
         std::process::exit(themegen::cli(&args[1..]));
+    }
+    // `g0-shell dot …`: git sobre los dotfiles. `g0-shell install`: prepara la máquina.
+    if args.first().is_some_and(|a| a == "dot") {
+        std::process::exit(dot::cli(&args[1..]));
+    }
+    if args.first().is_some_and(|a| a == "install") {
+        std::process::exit(install::cli(&args[1..]));
     }
     // `g0-shell lock [--demo]`: pantalla de bloqueo (greeter/ + lock.rs + pam.rs).
     if args.first().is_some_and(|a| a == "lock") {

@@ -67,7 +67,7 @@ fn hex(s: &str) -> Option<Hsla> {
 }
 
 fn c(s: &str) -> Hsla {
-    hex(s).expect("color Aura inválido")
+    hex(s).expect("invalid Aura color")
 }
 
 fn ramp(list: &[&str]) -> Ramp {
@@ -127,7 +127,7 @@ impl Theme {
         match serde_json::from_str(&text) {
             Ok(f) => Theme::from_file(f),
             Err(e) => {
-                eprintln!("g0-shell: colors.json inválido ({e}); uso Aura");
+                eprintln!("g0-shell: invalid colors.json ({e}); using Aura");
                 Theme::default()
             }
         }

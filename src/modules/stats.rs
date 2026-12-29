@@ -97,11 +97,11 @@ impl Stats {
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(Duration::from_secs(secs)).await;
                 let _ = cx.update(|cx| {
-                    let Some(bar) = popup::bar(cx) else { return eprintln!("debug stats: sin barra") };
+                    let Some(bar) = popup::bar(cx) else { return eprintln!("debug stats: no bar") };
                     let Ok((rect, graph)) = this.read_with(cx, |s, _| (s.rect.clone(), s.graph.clone())) else {
-                        return eprintln!("debug stats: sin entidad");
+                        return eprintln!("debug stats: no entity");
                     };
-                    eprintln!("debug stats: abro en {:?}", rect.get());
+                    eprintln!("debug stats: opening on {:?}", rect.get());
                     if let Err(e) = bar.update(cx, |_, window, cx| popup::pin(&rect, &graph, window, cx)) {
                         eprintln!("debug stats: {e}");
                     }

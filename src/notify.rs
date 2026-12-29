@@ -280,7 +280,7 @@ pub fn init(cx: &mut App) {
         Ok(conn) => {
             let _ = BUS.set(conn);
         }
-        Err(e) => log::warn!("notificaciones: no se pudo tomar {IFACE} (¿mako en marcha?): {e}"),
+        Err(e) => log::warn!("notifications: could not own {IFACE} (is mako running?): {e}"),
     }
 
     cx.spawn(async move |cx| {

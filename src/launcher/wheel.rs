@@ -604,7 +604,7 @@ impl Launcher {
             cx.background_executor()
                 .spawn(async move {
                     if let Err(e) = crate::elephant::activate(&item, &action, &query) {
-                        log::warn!("elephant: activar {}: {e}", item.identifier);
+                        log::warn!("elephant: activate {}: {e}", item.identifier);
                     }
                 })
                 .detach();

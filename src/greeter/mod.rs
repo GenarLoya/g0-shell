@@ -1159,7 +1159,7 @@ pub fn run(args: &[String]) -> i32 {
     let demo = args.iter().any(|a| a == "--demo");
     let backend = Backend::detect(demo);
     if !demo && backend.is_demo() {
-        eprintln!("g0-shell greeter: sin $GREETD_SOCK, arranco en modo prueba");
+        eprintln!("g0-shell greeter: no $GREETD_SOCK, starting in demo mode");
     }
     unsafe { libc::setlocale(libc::LC_TIME, c"".as_ptr()) };
     application().run(move |cx: &mut App| {
@@ -1177,7 +1177,7 @@ pub fn run(args: &[String]) -> i32 {
         );
         cx.spawn(async move |cx| {
             if let Err(e) = opened.await {
-                eprintln!("g0-shell greeter: no pude abrir la ventana: {e}");
+                eprintln!("g0-shell greeter: could not open the window: {e}");
                 cx.update(|cx| cx.quit());
             }
         })
@@ -1201,7 +1201,7 @@ pub fn run_lock(args: &[String]) -> i32 {
     let demo = args.iter().any(|a| a == "--demo");
     crate::lock::abort_on_panic();
     let Some(_guard) = crate::lock::single_instance("g0-shell-lock") else {
-        eprintln!("g0-shell lock: ya hay un bloqueo en marcha");
+        eprintln!("g0-shell lock: a lock is already running");
         return 0;
     };
     unsafe { libc::setlocale(libc::LC_TIME, c"".as_ptr()) };
@@ -1232,7 +1232,7 @@ pub fn run_lock(args: &[String]) -> i32 {
 fn open_locks(cx: &mut App, backend: Backend) {
     let mut displays = cx.displays();
     if displays.is_empty() {
-        eprintln!("g0-shell lock: no hay pantallas");
+        eprintln!("g0-shell lock: no displays");
     }
     let first = displays.first().map(|d| d.id());
     displays.sort_by_key(|d| Some(d.id()) != first);
@@ -1242,7 +1242,7 @@ fn open_locks(cx: &mut App, backend: Backend) {
         let backend = backend.clone();
         // Solo importa si falla: sin superficie de bloqueo no hay nada que hacer.
         let failed = |e: anyhow::Error, cx: &mut gpui::AsyncApp| {
-            eprintln!("g0-shell lock: no pude bloquear: {e}");
+            eprintln!("g0-shell lock: could not lock: {e}");
             // El velo, si lo hay, se va con el proceso.
             cx.update(|cx| cx.quit());
         };

@@ -344,7 +344,7 @@ pub fn render_image(path: &Path) -> Option<std::sync::Arc<gpui::RenderImage>> {
 pub fn sync(wall: Option<&Path>) -> Result<(), String> {
     let dir = Path::new(SHARED_DIR);
     if !dir.is_dir() {
-        return Err(format!("{SHARED_DIR} no existe"));
+        return Err(format!("{SHARED_DIR} does not exist"));
     }
     let put = |name: &str, write: &dyn Fn(&Path) -> Result<(), String>| {
         let tmp = dir.join(format!(".{name}.tmp"));

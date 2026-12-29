@@ -77,7 +77,7 @@ impl Unit {
                 if is_running(*pid, self.name) {
                     return;
                 }
-                self.exited("proceso adoptado");
+                self.exited("adopted process");
             }
             Proc::Stopped { .. } => {}
         }
@@ -100,7 +100,7 @@ impl Unit {
     fn retry(&mut self, why: &str) {
         self.fails += 1;
         let wait = backoff(self.fails);
-        eprintln!("g0-shell: {} terminó ({why}); se relanza en {} s", self.name, wait.as_secs());
+        eprintln!("g0-shell: {} exited ({why}); restarting in {} s", self.name, wait.as_secs());
         self.proc = Proc::Stopped { retry_at: Instant::now() + wait };
     }
 
@@ -108,7 +108,7 @@ impl Unit {
         self.started = Instant::now();
         if self.kind == Kind::Daemon {
             if let Some(pid) = find_running(self.name) {
-                eprintln!("g0-shell: {} ya está en marcha (pid {pid})", self.name);
+                eprintln!("g0-shell: {} is already running (pid {pid})", self.name);
                 self.proc = Proc::Adopted(pid);
                 return;
             }
@@ -137,7 +137,7 @@ impl Unit {
         match cmd.spawn() {
             Ok(child) => self.proc = Proc::Child(child),
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                eprintln!("g0-shell: {} no está instalado; sigo sin él", self.program.display());
+                eprintln!("g0-shell: {} is not installed; continuing without it", self.program.display());
                 self.proc = Proc::Finished;
             }
             Err(e) => self.retry(&e.to_string()),
@@ -214,13 +214,13 @@ fn session_ended(conn: &mut UnixStream) -> bool {
 
 pub fn run() -> i32 {
     let Some(_lock) = crate::lock::single_instance("g0-shell-service") else {
-        eprintln!("g0-shell: el servicio ya está en marcha");
+        eprintln!("g0-shell: the service is already running");
         return 1;
     };
     let mut session = match connect_wayland() {
         Ok(conn) => conn,
         Err(e) => {
-            eprintln!("g0-shell: no hay sesión de Wayland: {e}");
+            eprintln!("g0-shell: no Wayland session: {e}");
             return 1;
         }
     };
@@ -228,7 +228,7 @@ pub fn run() -> i32 {
     let exe = match std::env::current_exe() {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("g0-shell: no encuentro mi binario: {e}");
+            eprintln!("g0-shell: cannot find my own binary: {e}");
             return 1;
         }
     };
@@ -250,7 +250,7 @@ pub fn run() -> i32 {
             break;
         }
     }
-    eprintln!("g0-shell: la sesión terminó; cierro todo");
+    eprintln!("g0-shell: the session ended; closing everything");
     for pid in units.iter().filter_map(Unit::pid) {
         unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
     }
@@ -281,13 +281,13 @@ fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
 pub fn restart() -> i32 {
     // Antes de cerrar nada: sin Wayland el nuevo no podría arrancar.
     if let Err(e) = connect_wayland() {
-        eprintln!("g0-shell: no hay sesión de Wayland: {e}");
+        eprintln!("g0-shell: no Wayland session: {e}");
         return 1;
     }
     let exe = match std::env::current_exe() {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("g0-shell: no encuentro mi binario: {e}");
+            eprintln!("g0-shell: cannot find my own binary: {e}");
             return 1;
         }
     };
@@ -304,7 +304,7 @@ pub fn restart() -> i32 {
     if !wait_until(Duration::from_secs(3), gone) {
         signal(libc::SIGKILL);
         if !wait_until(Duration::from_secs(2), gone) {
-            eprintln!("g0-shell: la shell anterior no se cierra");
+            eprintln!("g0-shell: the previous shell will not exit");
             return 1;
         }
     }
@@ -320,7 +320,7 @@ pub fn restart() -> i32 {
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("g0-shell: no pude arrancar el servicio: {e}");
+            eprintln!("g0-shell: could not start the service: {e}");
             return 1;
         }
     };
@@ -331,7 +331,7 @@ pub fn restart() -> i32 {
         died || UnixStream::connect(crate::socket_path()).is_ok()
     });
     if died || !ready {
-        eprintln!("g0-shell: el servicio {}", if died { "terminó al arrancar" } else { "arrancó, pero la barra no responde" });
+        eprintln!("g0-shell: the service {}", if died { "exited on startup" } else { "started, but the bar is not responding" });
         return 1;
     }
     0

@@ -72,7 +72,7 @@ fn save(path: &Path) {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Err(e) = std::fs::write(&file, format!("{}\n", path.display())) {
-        eprintln!("g0-shell: no pude guardar {}: {e}", file.display());
+        eprintln!("g0-shell: could not save {}: {e}", file.display());
     }
 }
 
@@ -343,7 +343,7 @@ fn open(id: DisplayId, cx: &mut App) {
                 }
             }
             Err(e) => {
-                eprintln!("g0-shell: no pude abrir la capa del fondo: {e}");
+                eprintln!("g0-shell: could not open the wallpaper layer: {e}");
                 cx.global_mut::<State>().windows.retain(|(k, _)| *k != id);
             }
         });
@@ -396,6 +396,6 @@ pub fn cli_args(args: &[String]) -> Result<Vec<String>, String> {
             let full = std::fs::canonicalize(path).map_err(|e| format!("{path}: {e}"))?;
             Ok(vec![w.clone(), cmd.clone(), full.to_string_lossy().into_owned()])
         }
-        _ => Err("uso: g0-shell wallpaper <set <ruta>|random>".into()),
+        _ => Err("usage: g0-shell wallpaper <set <path>|random>".into()),
     }
 }

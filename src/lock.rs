@@ -23,7 +23,7 @@ const TEST_SECS: u64 = 5;
 /// bloqueo. Abortar deja la sesión bloqueada, que es lo seguro.
 pub fn abort_on_panic() {
     std::panic::set_hook(Box::new(|info| {
-        eprintln!("g0-shell lock: pánico ({info}); aborto sin desbloquear");
+        eprintln!("g0-shell lock: panic ({info}); aborting without unlocking");
         std::process::abort();
     }));
 }
@@ -92,7 +92,7 @@ pub fn run_test() -> i32 {
             let handle = match task.await {
                 Ok(h) => h,
                 Err(e) => {
-                    eprintln!("g0-shell lock-test: no pude bloquear: {e}");
+                    eprintln!("g0-shell lock-test: could not lock: {e}");
                     cx.update(|cx| cx.quit());
                     return;
                 }
@@ -102,7 +102,7 @@ pub fn run_test() -> i32 {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
             // Dar tiempo a que el unlock llegue al compositor antes de salir.
             cx.background_executor().timer(Duration::from_millis(400)).await;
-            eprintln!("g0-shell lock-test: desbloqueado");
+            eprintln!("g0-shell lock-test: unlocked");
             cx.update(|cx| cx.quit());
         })
         .detach();
@@ -218,7 +218,7 @@ pub fn conceal_then(cx: &mut App, wallpaper: Option<std::path::PathBuf>, then: i
                 let _ = handle.update(cx, |veil, _, cx| veil.fade(1., CONCEAL_MS, cx));
                 cx.background_executor().timer(Duration::from_millis(CONCEAL_MS)).await;
             }
-            Err(e) => eprintln!("g0-shell lock: sin velo ({e}); bloqueo sin fundido"),
+            Err(e) => eprintln!("g0-shell lock: no veil ({e}); locking without fade"),
         }
         let _ = cx.update(then);
     })
