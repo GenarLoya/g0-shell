@@ -17,6 +17,7 @@ mod notify;
 mod pam;
 mod panel;
 mod popup;
+mod screenshot;
 mod service;
 mod shared;
 mod splash;
@@ -86,6 +87,8 @@ fn listen(cx: &mut App) {
                 }
                 // Selector de fondos (walls.rs).
                 Some("walls") => cx.update(walls::toggle),
+                // Captura de pantalla con editor (screenshot.rs).
+                Some("screenshot") => cx.update(screenshot::toggle),
                 // Fondo de pantalla (wallpaper.rs): la ruta puede llevar espacios.
                 Some("wallpaper") => {
                     let args = line["wallpaper".len()..].trim().to_string();

@@ -88,11 +88,11 @@ al usuario un único `sudo pacman -S --needed ...` con lo que falte. Los paquete
 instalan con su helper (`paru`/`yay`, si tiene alguno).
 
 - **Repos oficiales:** `hyprland` `kitty` `rustup` `pipewire-pulse` `wireplumber`
-  `libnotify` `brightnessctl` `playerctl` `iwd` `grim` `slurp` `wl-clipboard`
+  `libnotify` `brightnessctl` `playerctl` `iwd` `grim` `wl-clipboard`
   `libxkbcommon` `vulkan-icd-loader`
 - **AUR:** `elephant-bin` y sus proveedores (`elephant-calc-bin`, `elephant-clipboard-bin`,
   `elephant-desktopapplications-bin`, `elephant-menus-bin`, `elephant-providerlist-bin`,
-  `elephant-runner-bin`, `elephant-websearch-bin`) y `satty`
+  `elephant-runner-bin`, `elephant-websearch-bin`)
 - **Solo para greeter y arranque (opcional, paso 6):** `greetd` `cage` `plymouth`
 
 Rust: si `cargo` no existe tras instalar rustup, ejecuta `rustup default stable` (no necesita

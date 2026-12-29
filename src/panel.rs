@@ -1161,7 +1161,11 @@ impl Panel {
                 act(|this, cx| {
                     // Que el panel no salga en la captura.
                     this.close(cx);
-                    run("sleep 0.4; ~/.config/scripts/screenshot-region.sh");
+                    cx.spawn(async move |_, cx| {
+                        cx.background_executor().timer(Duration::from_millis(400)).await;
+                        cx.update(crate::screenshot::toggle);
+                    })
+                    .detach();
                 }),
                 None,
                 cx,
