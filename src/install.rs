@@ -17,7 +17,7 @@ use std::{
 };
 
 const DOTFILES_URL: &str = "https://github.com/GenarLoya/g0-dotfiles.git";
-const DOTFILES_BRANCH: &str = "gpui-shell";
+const DOTFILES_BRANCH: &str = "master";
 const SYSTEM_BIN: &str = "/usr/local/bin/g0-shell";
 const OLD_SYSTEM_BIN: &str = "/usr/local/bin/gpui-shell";
 const GREETD_CONF: &str = "/etc/greetd/config.toml";

@@ -24,7 +24,7 @@ Es un repo bare:
 
 - Repo: `~/.g0-dotfiles`
 - Work-tree: `$HOME`
-- Rama: `gpui-shell`
+- Rama: `master`
 - Remoto: `https://github.com/GenarLoya/g0-dotfiles.git`
 
 Para operar con él:
@@ -48,7 +48,7 @@ pacman -Qq hyprland kitty rustup 2>&1
 ```bash
 dot fetch origin
 dot status -s
-dot status -s -uall -- $(dot ls-tree -d --name-only origin/gpui-shell .config/ | tr '\n' ' ')
+dot status -s -uall -- $(dot ls-tree -d --name-only origin/master .config/ | tr '\n' ' ')
 ```
 
 Si hay cambios locales, enséñaselos al usuario y pregúntale si los guardas. Para guardarlos,
@@ -61,8 +61,8 @@ dot stash push -u -m "local antes de sincronizar" -- <carpetas de la lista anter
 Luego:
 
 ```bash
-dot checkout gpui-shell
-dot pull --ff-only origin gpui-shell
+dot checkout master
+dot pull --ff-only origin master
 ```
 
 Si `--ff-only` falla porque las historias divergen, **para y pregunta al usuario**. No hagas
@@ -73,13 +73,13 @@ reset ni merge por tu cuenta.
 ```bash
 git clone --bare https://github.com/GenarLoya/g0-dotfiles.git ~/.g0-dotfiles
 dot config status.showUntrackedFiles no
-dot checkout gpui-shell
+dot checkout master
 ```
 
 Si el checkout se queja de archivos que ya existen, muévelos a `~/.dotfiles-backup/`
 (conservando la ruta relativa al home), vuelve a intentarlo y dile al usuario qué moviste.
 
-Al terminar, `dot log --oneline -1` debe coincidir con `dot log --oneline -1 origin/gpui-shell`.
+Al terminar, `dot log --oneline -1` debe coincidir con `dot log --oneline -1 origin/master`.
 
 ## 3. Paquetes
 
