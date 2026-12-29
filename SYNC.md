@@ -116,7 +116,7 @@ Si falla por una librería del sistema que falta, identifica el paquete y pídes
 
 ```bash
 ~/.local/bin/gpui-shell theme apply   # genera colores en las carpetas .gen (no están en git)
-~/.config/scripts/restart-bar.sh      # reinicia la barra con el binario nuevo
+~/.local/bin/gpui-shell restart       # arranca o reinicia la shell con el binario nuevo
 hyprctl reload
 ```
 
@@ -125,9 +125,8 @@ Si no hay sesión gráfica, no hace falta: `~/.config/hypr/modules/autostart.lua
 (que también dibuja el fondo de pantalla) y `elephant`. Dile al usuario que, al
 entrar, ejecute `gpui-shell theme apply` una vez.
 
-`restart-bar.sh` hace `pkill -x gpui-shell` y relanza el servicio, que adopta `elephant`
-si ya corre. También cierra el lanzador o los menús
-que estén abiertos.
+`gpui-shell restart` cierra el servicio y la barra y arranca uno nuevo, que adopta `elephant` si
+ya corre. También se cierran el lanzador o los menús que estén abiertos; el bloqueo no se toca.
 
 ## 6. Configuración del sistema (necesita sudo; dásela al usuario, opcional)
 

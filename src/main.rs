@@ -142,6 +142,10 @@ fn main() {
     if args.is_empty() {
         std::process::exit(service::run());
     }
+    // `gpui-shell restart`: cierra servicio y barra y los vuelve a arrancar.
+    if args == ["restart"] {
+        std::process::exit(service::restart());
+    }
     // `gpui-shell bar`: la barra, sola. El resto son órdenes para la que está en marcha.
     if args.first().is_some_and(|a| a == "wallpaper") {
         match wallpaper::cli_args(&args) {

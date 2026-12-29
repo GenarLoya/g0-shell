@@ -6,6 +6,7 @@
 //!
 //! - elephant sobrevive al servicio, y si ya corre en esta sesión se adopta.
 //! - La barra y el splash mueren con el servicio (PR_SET_PDEATHSIG).
+//! - `gpui-shell restart` lo cierra (con la barra) y arranca uno nuevo.
 //! - Una conexión a Wayland sin usar avisa del fin de la sesión: se cierra todo y se sale.
 
 use std::{
@@ -170,16 +171,22 @@ fn other_session(environ: &[u8]) -> bool {
     })
 }
 
-/// Un proceso `name` del mismo usuario y de esta sesión.
-fn find_running(name: &str) -> Option<u32> {
+/// Procesos `name` del mismo usuario y de esta sesión.
+fn running(name: &str) -> Vec<u32> {
     let uid = unsafe { libc::getuid() };
-    std::fs::read_dir("/proc").ok()?.flatten().find_map(|entry| {
+    let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    all.filter_map(|entry| {
         let pid: u32 = entry.file_name().to_str()?.parse().ok()?;
         let ok = is_running(pid, name)
             && entry.metadata().is_ok_and(|m| m.uid() == uid)
             && std::fs::read(entry.path().join("environ")).is_ok_and(|e| !other_session(&e));
         ok.then_some(pid)
     })
+    .collect()
+}
+
+fn find_running(name: &str) -> Option<u32> {
+    running(name).into_iter().next()
 }
 
 // ---------------------------------------------------------------- Sesión
@@ -250,9 +257,98 @@ pub fn run() -> i32 {
     0
 }
 
+// ---------------------------------------------------------------- Reinicio
+
+/// ¿Es el servicio o la barra? Los demás `gpui-shell` (el bloqueo sobre todo) no se tocan.
+fn is_shell(cmdline: &[u8]) -> bool {
+    let args: Vec<&[u8]> = cmdline.strip_suffix(b"\0").unwrap_or(cmdline).split(|b| *b == 0).skip(1).collect();
+    args.is_empty() || args == [b"bar"]
+}
+
+fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
+    let start = Instant::now();
+    while !done() {
+        if start.elapsed() >= limit {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
+}
+
+/// `gpui-shell restart`: cierra el servicio y la barra y arranca un servicio nuevo, suelto
+/// de esta terminal. Si no había ninguno en marcha, solo lo arranca.
+pub fn restart() -> i32 {
+    // Antes de cerrar nada: sin Wayland el nuevo no podría arrancar.
+    if let Err(e) = connect_wayland() {
+        eprintln!("gpui-shell: no hay sesión de Wayland: {e}");
+        return 1;
+    }
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("gpui-shell: no encuentro mi binario: {e}");
+            return 1;
+        }
+    };
+    let me = std::process::id();
+    let shell: Vec<u32> = running("gpui-shell")
+        .into_iter()
+        .filter(|pid| *pid != me && std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|c| is_shell(&c)))
+        .collect();
+    let signal = |sig| shell.iter().filter(|p| is_running(**p, "gpui-shell")).for_each(|p| unsafe {
+        libc::kill(*p as libc::pid_t, sig);
+    });
+    let gone = || !shell.iter().any(|p| is_running(*p, "gpui-shell"));
+    signal(libc::SIGTERM);
+    if !wait_until(Duration::from_secs(3), gone) {
+        signal(libc::SIGKILL);
+        if !wait_until(Duration::from_secs(2), gone) {
+            eprintln!("gpui-shell: la shell anterior no se cierra");
+            return 1;
+        }
+    }
+    let mut cmd = Command::new(exe);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if let Some(home) = std::env::var_os("HOME") {
+        cmd.current_dir(home);
+    }
+    // Sesión propia: cerrar la terminal no se lo lleva.
+    unsafe {
+        cmd.pre_exec(|| if libc::setsid() < 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) });
+    }
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("gpui-shell: no pude arrancar el servicio: {e}");
+            return 1;
+        }
+    };
+    // Listo cuando la barra atiende órdenes.
+    let mut died = false;
+    let ready = wait_until(Duration::from_secs(10), || {
+        died = matches!(child.try_wait(), Ok(Some(_)));
+        died || UnixStream::connect(crate::socket_path()).is_ok()
+    });
+    if died || !ready {
+        eprintln!("gpui-shell: el servicio {}", if died { "terminó al arrancar" } else { "arrancó, pero la barra no responde" });
+        return 1;
+    }
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restart_only_touches_service_and_bar() {
+        assert!(is_shell(b"/home/u/.local/bin/gpui-shell\0"));
+        assert!(is_shell(b"gpui-shell\0bar\0"));
+        for other in [&b"gpui-shell\0lock\0"[..], b"gpui-shell\0restart\0", b"gpui-shell\0greeter\0--demo\0"] {
+            assert!(!is_shell(other));
+        }
+    }
 
     #[test]
     fn backoff_grows_and_caps() {
