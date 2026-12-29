@@ -25,7 +25,7 @@ Es un repo bare:
 - Repo: `~/.g0-dotfiles`
 - Work-tree: `$HOME`
 - Rama: `gpui-shell`
-- Remoto: `https://github.com/GenarLoya/g0Dots-bare.git`
+- Remoto: `https://github.com/GenarLoya/g0-dotfiles.git`
 
 Para operar con él:
 
@@ -71,7 +71,7 @@ reset ni merge por tu cuenta.
 ## 2b. Si no existe
 
 ```bash
-git clone --bare https://github.com/GenarLoya/g0Dots-bare.git ~/.g0-dotfiles
+git clone --bare https://github.com/GenarLoya/g0-dotfiles.git ~/.g0-dotfiles
 dot config status.showUntrackedFiles no
 dot checkout gpui-shell
 ```
