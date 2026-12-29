@@ -1,10 +1,10 @@
 //! El fondo de pantalla (sustituye a awww): una capa `Background` por pantalla, dibujada
 //! por la propia barra. Parado no gasta nada: solo pide fotogramas durante la transición.
 //!
-//!   gpui-shell wallpaper set <ruta>   pone ese fondo
-//!   gpui-shell wallpaper random       pone uno al azar distinto del actual
+//!   g0-shell wallpaper set <ruta>   pone ese fondo
+//!   g0-shell wallpaper random       pone uno al azar distinto del actual
 //!
-//! El fondo actual se recuerda en ~/.local/state/gpui-shell/wallpaper; lo leen también el
+//! El fondo actual se recuerda en ~/.local/state/g0-shell/wallpaper; lo leen también el
 //! tema, el bloqueo y el greeter (`current`). De cada imagen se guarda en caché una copia
 //! a tamaño de pantalla: decodificar un 5K en cada arranque tardaría demasiado. De los GIF
 //! animados se muestra el primer fotograma.
@@ -23,7 +23,7 @@ use std::{
     time::Instant,
 };
 
-/// Fuera de "gpui-shell*" (sin blur). El splash espera a esta capa (splash.rs).
+/// Fuera de "g0-shell*" (sin blur). El splash espera a esta capa (splash.rs).
 pub const NAMESPACE: &str = "gpui-wallpaper";
 const GROW_MS: f32 = 1000.;
 const EXTENSIONS: [&str; 5] = ["jpg", "jpeg", "png", "webp", "gif"];
@@ -39,7 +39,7 @@ fn dir(var: &str, fallback: &str) -> PathBuf {
 }
 
 fn state_file() -> PathBuf {
-    dir("XDG_STATE_HOME", ".local/state").join("gpui-shell/wallpaper")
+    dir("XDG_STATE_HOME", ".local/state").join("g0-shell/wallpaper")
 }
 
 /// Fondos disponibles, por nombre.
@@ -72,7 +72,7 @@ fn save(path: &Path) {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Err(e) = std::fs::write(&file, format!("{}\n", path.display())) {
-        eprintln!("gpui-shell: no pude guardar {}: {e}", file.display());
+        eprintln!("g0-shell: no pude guardar {}: {e}", file.display());
     }
 }
 
@@ -84,19 +84,19 @@ pub fn fitted(src: &Path, (w, h): PxSize, ext: &str) -> Option<PathBuf> {
     // FNV-1a: estable entre versiones (el hash de la biblioteca estándar no lo garantiza).
     let key = format!("{}\0{}\0{mtime}", src.display(), meta.len());
     let hash = key.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
-    let dir = dir("XDG_CACHE_HOME", ".cache").join("gpui-shell/walls");
+    let dir = dir("XDG_CACHE_HOME", ".cache").join("g0-shell/walls");
     let out = dir.join(format!("{hash:016x}-{w}x{h}.{ext}"));
     if out.is_file() {
         return Some(out);
     }
     std::fs::create_dir_all(&dir).ok()?;
-    let img = image::open(src).map_err(|e| eprintln!("gpui-shell: {}: {e}", src.display())).ok()?;
+    let img = image::open(src).map_err(|e| eprintln!("g0-shell: {}: {e}", src.display())).ok()?;
     let img = img.resize_to_fill(w, h, image::imageops::FilterType::CatmullRom).to_rgb8();
     // Escribir aparte y renombrar: puede haber dos hilos o procesos con la misma.
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let tmp = dir.join(format!(".{}-{}.{ext}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
     if let Err(e) = img.save(&tmp).map_err(|e| e.to_string()).and_then(|_| std::fs::rename(&tmp, &out).map_err(|e| e.to_string())) {
-        eprintln!("gpui-shell: {}: {e}", out.display());
+        eprintln!("g0-shell: {}: {e}", out.display());
         let _ = std::fs::remove_file(&tmp);
         return None;
     }
@@ -308,7 +308,7 @@ fn open(id: DisplayId, cx: &mut App) {
         WindowOptions {
             titlebar: None,
             window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Opaque,
             focus: false,
             display_id: Some(id),
@@ -343,7 +343,7 @@ fn open(id: DisplayId, cx: &mut App) {
                 }
             }
             Err(e) => {
-                eprintln!("gpui-shell: no pude abrir la capa del fondo: {e}");
+                eprintln!("g0-shell: no pude abrir la capa del fondo: {e}");
                 cx.global_mut::<State>().windows.retain(|(k, _)| *k != id);
             }
         });
@@ -387,7 +387,7 @@ pub fn command(args: &str, cx: &mut App) {
     }
 }
 
-/// `gpui-shell wallpaper …` en la terminal: comprueba y completa la ruta antes de mandar
+/// `g0-shell wallpaper …` en la terminal: comprueba y completa la ruta antes de mandar
 /// la orden a la barra.
 pub fn cli_args(args: &[String]) -> Result<Vec<String>, String> {
     match args {
@@ -396,6 +396,6 @@ pub fn cli_args(args: &[String]) -> Result<Vec<String>, String> {
             let full = std::fs::canonicalize(path).map_err(|e| format!("{path}: {e}"))?;
             Ok(vec![w.clone(), cmd.clone(), full.to_string_lossy().into_owned()])
         }
-        _ => Err("uso: gpui-shell wallpaper <set <ruta>|random>".into()),
+        _ => Err("uso: g0-shell wallpaper <set <ruta>|random>".into()),
     }
 }

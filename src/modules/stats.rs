@@ -91,9 +91,9 @@ impl Stats {
         })
         .detach();
 
-        // Depuración: GPUI_SHELL_DEBUG_STATS=s abre la gráfica sola tras s segundos (para
+        // Depuración: G0_SHELL_DEBUG_STATS=s abre la gráfica sola tras s segundos (para
         // probarla sin ratón, con historia ya tomada).
-        if let Some(secs) = std::env::var("GPUI_SHELL_DEBUG_STATS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        if let Some(secs) = std::env::var("G0_SHELL_DEBUG_STATS").ok().and_then(|v| v.parse::<u64>().ok()) {
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(Duration::from_secs(secs)).await;
                 let _ = cx.update(|cx| {

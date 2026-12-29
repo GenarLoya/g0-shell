@@ -1,6 +1,6 @@
 //! Comprobar una contraseña con PAM (para la pantalla de bloqueo).
 //!
-//! Servicio: /etc/pam.d/gpui-shell-lock si existe; si no, `login` (lo mismo que usan
+//! Servicio: /etc/pam.d/g0-shell-lock si existe; si no, `login` (lo mismo que usan
 //! swaylock y hyprlock). Con `login`, pam_faillock cuenta los fallos igual que en la TTY.
 //! FFI directa a libpam: no hace falta ninguna dependencia nueva.
 
@@ -75,7 +75,7 @@ extern "C" fn conversation(
 }
 
 fn service() -> &'static CStr {
-    if std::path::Path::new("/etc/pam.d/gpui-shell-lock").exists() { c"gpui-shell-lock" } else { c"login" }
+    if std::path::Path::new("/etc/pam.d/g0-shell-lock").exists() { c"g0-shell-lock" } else { c"login" }
 }
 
 /// ¿Es `password` la contraseña de `user`? Bloquea (PAM puede tardar ~2 s al fallar).

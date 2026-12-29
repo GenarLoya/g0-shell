@@ -82,7 +82,7 @@ struct Popups {
     /// Capa que recoge Esc y los clics de fuera mientras un tooltip está fijado.
     catcher: Option<AnyWindowHandle>,
     catcher_pending: bool,
-    /// Barra y bandeja, para abrir el panel sin clic (atajo: `gpui-shell panel …`).
+    /// Barra y bandeja, para abrir el panel sin clic (atajo: `g0-shell panel …`).
     bar: Option<AnyWindowHandle>,
     tray: Option<Rect>,
 }
@@ -174,7 +174,7 @@ fn open(
                 size: guess,
             })),
             focus: grab,
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Transparent,
             kind: WindowKind::AnchoredPopup(PopupOptions {
                 parent,
@@ -282,10 +282,10 @@ fn open_catcher(cx: &mut App) {
         WindowOptions {
             titlebar: None,
             window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Transparent,
             kind: WindowKind::LayerShell(gpui::layer_shell::LayerShellOptions {
-                namespace: "gpui-shell-input".to_string(),
+                namespace: "g0-shell-input".to_string(),
                 layer: gpui::layer_shell::Layer::Top,
                 anchor: gpui::layer_shell::Anchor::TOP
                     | gpui::layer_shell::Anchor::RIGHT

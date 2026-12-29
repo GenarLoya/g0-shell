@@ -7,15 +7,15 @@
 //!   auto  -> paleta calculada a partir del fondo de pantalla actual
 //!
 //! Uso (también desde la shell en marcha: panel, selector de fondos):
-//!   gpui-shell theme apply [fondo]    regenera y recarga (en auto usa el fondo dado o el actual)
-//!   gpui-shell theme set <aura|auto>  cambia de modo y aplica
-//!   gpui-shell theme toggle           alterna aura <-> auto
-//!   gpui-shell theme mode             imprime el modo actual
-//!   gpui-shell theme show [fondo]     imprime la paleta calculada de un fondo (sin escribir nada)
+//!   g0-shell theme apply [fondo]    regenera y recarga (en auto usa el fondo dado o el actual)
+//!   g0-shell theme set <aura|auto>  cambia de modo y aplica
+//!   g0-shell theme toggle           alterna aura <-> auto
+//!   g0-shell theme mode             imprime el modo actual
+//!   g0-shell theme show [fondo]     imprime la paleta calculada de un fondo (sin escribir nada)
 //!
 //! Archivos generados solo en modo auto, cada uno en la carpeta `.gen` (ignorada por
 //! git) de la config de su programa. Si no existen, cada programa usa Aura:
-//!   ~/.config/gpui-shell/.gen/colors.json          colores de la barra (la barra vigila el archivo)
+//!   ~/.config/g0-shell/.gen/colors.json          colores de la barra (la barra vigila el archivo)
 //!   ~/.config/hypr/.gen/colors.lua                 bordes de ventana
 //!   ~/.config/kitty/.gen/colors.conf               colores de la terminal
 //!
@@ -375,7 +375,7 @@ pub fn save_mode(mode: Mode) {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Err(e) = std::fs::write(&path, format!("{}\n", mode.name())) {
-        eprintln!("gpui-shell: no pude guardar {}: {e}", path.display());
+        eprintln!("g0-shell: no pude guardar {}: {e}", path.display());
     }
 }
 
@@ -400,7 +400,7 @@ pub fn palette(wall: &Path) -> Option<Palette> {
     let p = match generate(wall) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("gpui-shell: no pude leer los colores de {}: {e}", wall.display());
+            eprintln!("g0-shell: no pude leer los colores de {}: {e}", wall.display());
             return None;
         }
     };
@@ -433,14 +433,14 @@ pub fn gpui_colors(p: &Palette, mode: Mode) -> Value {
 fn render(p: &Palette, mode: Mode) -> Vec<(PathBuf, String)> {
     let m = mode.name();
     let hypr_lua = format!(
-        "-- Generado por gpui-shell theme (modo {m}). No editar.\nreturn {{\n    active_border = \"{}\",\n    inactive_border = \"{}\",\n}}\n",
+        "-- Generado por g0-shell theme (modo {m}). No editar.\nreturn {{\n    active_border = \"{}\",\n    inactive_border = \"{}\",\n}}\n",
         p.accent, p.inactive_border
     );
     let mut ansi = vec![&p.surface, &p.red, &p.green, &p.orange, &p.blue, &p.pink, &p.cyan, &p.fg, &p.muted];
     // 9-15: los brillantes, iguales a los normales.
     ansi.extend([&p.red, &p.green, &p.orange, &p.blue, &p.pink, &p.cyan, &p.fg]);
     let mut kitty = format!(
-        "# Generado por gpui-shell theme (modo {m}). No editar.\nbackground {}\nforeground {}\ncursor {}\nselection_background {}\nselection_foreground {}\n",
+        "# Generado por g0-shell theme (modo {m}). No editar.\nbackground {}\nforeground {}\ncursor {}\nselection_background {}\nselection_foreground {}\n",
         p.bg, p.fg, p.accent, p.border, p.fg
     );
     for (i, c) in ansi.iter().enumerate() {
@@ -477,7 +477,7 @@ fn reload_apps(changed: &[PathBuf]) {
         // kitty recarga kitty.conf (y con él colors.conf) con SIGUSR1.
         quiet("pkill", &["-USR1", "-x", "kitty"]);
     }
-    // gpui-shell vigila su archivo del tema y recarga solo.
+    // g0-shell vigila su archivo del tema y recarga solo.
 }
 
 // ---------------------------------------------------------------- Zed
@@ -646,7 +646,7 @@ fn render_zed(p: &Palette) -> String {
     let theme = json!({
         "$schema": "https://zed.dev/schema/themes/v0.2.0.json",
         "name": ZED_NAME,
-        "author": "gpui-shell theme (generado, no editar)",
+        "author": "g0-shell theme (generado, no editar)",
         "themes": [{"name": ZED_NAME, "appearance": "dark", "style": st}],
     });
     serde_json::to_string_pretty(&theme).unwrap_or_default() + "\n"
@@ -707,7 +707,7 @@ pub fn toggle() {
     set_mode(if mode() == Mode::Aura { Mode::Auto } else { Mode::Aura });
 }
 
-/// `gpui-shell theme …`: devuelve el código de salida.
+/// `g0-shell theme …`: devuelve el código de salida.
 pub fn cli(args: &[String]) -> i32 {
     let cmd = args.first().map_or("apply", String::as_str);
     let arg = args.get(1).map(PathBuf::from);
@@ -716,7 +716,7 @@ pub fn cli(args: &[String]) -> i32 {
         "set" => match args.get(1).and_then(|s| Mode::parse(s)) {
             Some(m) => set_mode(m),
             None => {
-                eprintln!("uso: gpui-shell theme set <aura|auto>");
+                eprintln!("uso: g0-shell theme set <aura|auto>");
                 return 1;
             }
         },
@@ -737,7 +737,7 @@ pub fn cli(args: &[String]) -> i32 {
             }
         }
         _ => {
-            eprintln!("uso: gpui-shell theme <apply [fondo]|set <aura|auto>|toggle|mode|show [fondo]>");
+            eprintln!("uso: g0-shell theme <apply [fondo]|set <aura|auto>|toggle|mode|show [fondo]>");
             return 1;
         }
     }

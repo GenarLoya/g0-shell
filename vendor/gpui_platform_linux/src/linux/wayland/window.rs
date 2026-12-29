@@ -34,7 +34,7 @@ use wayland_protocols_plasma::blur::client::org_kde_kwin_blur;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
 use wayland_protocols::ext::session_lock::v1::client::{ext_session_lock_surface_v1, ext_session_lock_v1};
 
-// ---- gpui-shell: ext-session-lock ------------------------------------------------------
+// ---- g0-shell: ext-session-lock ------------------------------------------------------
 // Una ventana LayerShell con este namespace se crea como superficie de bloqueo
 // (ext_session_lock_surface_v1) en vez de como capa. El bloqueo se pide al crear la primera
 // y se levanta (unlock_and_destroy) al destruirse la última. Si el proceso muere sin
@@ -208,7 +208,7 @@ impl WaylandSurfaceState {
         popup_grab: Option<(u32, wl_seat::WlSeat)>,
         target_output: Option<wl_output::WlOutput>,
     ) -> anyhow::Result<Self> {
-        // gpui-shell: superficie de bloqueo (ext-session-lock) en lugar de capa.
+        // g0-shell: superficie de bloqueo (ext-session-lock) en lugar de capa.
         if is_session_lock(&params.kind) {
             let Some(manager) = globals.session_lock_manager.as_ref() else {
                 return Err(anyhow::anyhow!("Compositor doesn't support ext_session_lock_v1"));
@@ -979,7 +979,7 @@ impl WaylandWindow {
             frame_ping,
         });
 
-        // Kick things off. gpui-shell: una superficie de bloqueo no admite un commit sin
+        // Kick things off. g0-shell: una superficie de bloqueo no admite un commit sin
         // buffer (error "Null buffer attached"); el compositor le manda configure solo.
         if !matches!(this.0.state.borrow().surface_state, WaylandSurfaceState::SessionLock(_)) {
             surface.commit();
@@ -1445,7 +1445,7 @@ impl WaylandWindowStatePtr {
         }
     }
 
-    /// gpui-shell: configure de la superficie de bloqueo (tamaño = la pantalla entera).
+    /// g0-shell: configure de la superficie de bloqueo (tamaño = la pantalla entera).
     pub fn handle_lock_surface_event(&self, event: ext_session_lock_surface_v1::Event) {
         if let ext_session_lock_surface_v1::Event::Configure { serial, width, height } = event {
             let size = (width > 0 && height > 0).then(|| size(px(width as f32), px(height as f32)));

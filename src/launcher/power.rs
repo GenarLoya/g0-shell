@@ -13,7 +13,7 @@
 //! Si tras ejecutarla la sesión sigue viva (falló, o se canceló un diálogo), la capa
 //! negra se quita sola.
 //!
-//! Ensayo sin ejecutar nada: `gpui-shell launcher-fx <sleep|exit|reboot|off>`.
+//! Ensayo sin ejecutar nada: `g0-shell launcher-fx <sleep|exit|reboot|off>`.
 
 use super::Theme;
 use crate::elephant::Item;
@@ -37,7 +37,7 @@ pub struct FxState {
     /// Cuándo se ejecutó la acción y cuándo empezó a desvanecerse el negro.
     pub activated: Option<Instant>,
     pub wake: Option<Instant>,
-    /// Ensayo (`gpui-shell launcher-fx …`): solo la animación, sin ejecutar nada.
+    /// Ensayo (`g0-shell launcher-fx …`): solo la animación, sin ejecutar nada.
     pub dry: bool,
 }
 

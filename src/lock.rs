@@ -5,7 +5,7 @@
 //! ventana se cierra limpiamente. Si el proceso muere sin cerrarla, la sesión sigue
 //! bloqueada (Hyprland muestra su pantalla de "bloqueo muerto").
 //!
-//!   gpui-shell lock-test   bloquea, cuenta 5 s y desbloquea sola (prueba del parche)
+//!   g0-shell lock-test   bloquea, cuenta 5 s y desbloquea sola (prueba del parche)
 
 use crate::{bar::FONT, theme::Theme};
 use gpui::{
@@ -23,12 +23,12 @@ const TEST_SECS: u64 = 5;
 /// bloqueo. Abortar deja la sesión bloqueada, que es lo seguro.
 pub fn abort_on_panic() {
     std::panic::set_hook(Box::new(|info| {
-        eprintln!("gpui-shell lock: pánico ({info}); aborto sin desbloquear");
+        eprintln!("g0-shell lock: pánico ({info}); aborto sin desbloquear");
         std::process::abort();
     }));
 }
 
-/// Una sola instancia de `name` (el bloqueo, el servicio). En el bloqueo: un segundo `gpui-shell lock` sale sin hacer nada (el
+/// Una sola instancia de `name` (el bloqueo, el servicio). En el bloqueo: un segundo `g0-shell lock` sale sin hacer nada (el
 /// compositor rechazaría su bloqueo y se quedaría sin pantalla). El candado es un flock
 /// sobre $XDG_RUNTIME_DIR/<name>; se suelta solo al morir el proceso.
 pub fn single_instance(name: &str) -> Option<std::fs::File> {
@@ -44,7 +44,7 @@ pub fn lock_window_options() -> WindowOptions {
     WindowOptions {
         titlebar: None,
         window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
-        app_id: Some("gpui-shell-lock".to_string()),
+        app_id: Some("g0-shell-lock".to_string()),
         window_background: WindowBackgroundAppearance::Opaque,
         kind: WindowKind::LayerShell(LayerShellOptions {
             namespace: NAMESPACE.to_string(),
@@ -82,7 +82,7 @@ impl Render for LockTest {
     }
 }
 
-/// `gpui-shell lock-test`.
+/// `g0-shell lock-test`.
 pub fn run_test() -> i32 {
     abort_on_panic();
     application().run(|cx: &mut App| {
@@ -92,7 +92,7 @@ pub fn run_test() -> i32 {
             let handle = match task.await {
                 Ok(h) => h,
                 Err(e) => {
-                    eprintln!("gpui-shell lock-test: no pude bloquear: {e}");
+                    eprintln!("g0-shell lock-test: no pude bloquear: {e}");
                     cx.update(|cx| cx.quit());
                     return;
                 }
@@ -102,7 +102,7 @@ pub fn run_test() -> i32 {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
             // Dar tiempo a que el unlock llegue al compositor antes de salir.
             cx.background_executor().timer(Duration::from_millis(400)).await;
-            eprintln!("gpui-shell lock-test: desbloqueado");
+            eprintln!("g0-shell lock-test: desbloqueado");
             cx.update(|cx| cx.quit());
         })
         .detach();
@@ -193,11 +193,11 @@ pub fn conceal_then(cx: &mut App, wallpaper: Option<std::path::PathBuf>, then: i
         WindowOptions {
             titlebar: None,
             window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Transparent,
             focus: false,
             kind: WindowKind::LayerShell(LayerShellOptions {
-                // Fuera de "gpui-shell*": las reglas de blur de esas capas taparían las ventanas.
+                // Fuera de "g0-shell*": las reglas de blur de esas capas taparían las ventanas.
                 namespace: "gpui-veil".to_string(),
                 layer: Layer::Top,
                 anchor: Anchor::TOP | Anchor::RIGHT | Anchor::BOTTOM | Anchor::LEFT,
@@ -218,7 +218,7 @@ pub fn conceal_then(cx: &mut App, wallpaper: Option<std::path::PathBuf>, then: i
                 let _ = handle.update(cx, |veil, _, cx| veil.fade(1., CONCEAL_MS, cx));
                 cx.background_executor().timer(Duration::from_millis(CONCEAL_MS)).await;
             }
-            Err(e) => eprintln!("gpui-shell lock: sin velo ({e}); bloqueo sin fundido"),
+            Err(e) => eprintln!("g0-shell lock: sin velo ({e}); bloqueo sin fundido"),
         }
         let _ = cx.update(then);
     })

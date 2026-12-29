@@ -10,7 +10,7 @@
 //! la altura con un muelle; vacía, se recoge hacia la barra.
 //! Clic: acción por defecto (o descartar). Con el ratón encima no caduca.
 //!
-//! No molestar: estado propio (guardado en $XDG_STATE_HOME/gpui-shell/dnd); con él
+//! No molestar: estado propio (guardado en $XDG_STATE_HOME/g0-shell/dnd); con él
 //! activo solo se muestran las críticas.
 
 use crate::theme::Theme;
@@ -113,7 +113,7 @@ fn dnd_file() -> PathBuf {
     let base = std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state"));
-    base.join("gpui-shell/dnd")
+    base.join("g0-shell/dnd")
 }
 
 pub fn dnd(cx: &App) -> bool {
@@ -249,7 +249,7 @@ impl Server {
     }
 
     fn get_server_information(&self) -> (String, String, String, String) {
-        ("gpui-shell".into(), "g0".into(), env!("CARGO_PKG_VERSION").into(), "1.2".into())
+        ("g0-shell".into(), "g0".into(), env!("CARGO_PKG_VERSION").into(), "1.2".into())
     }
 }
 
@@ -409,7 +409,7 @@ fn ensure_window(entity: &Entity<Notifications>, cx: &mut App) {
                 size: size(px(W + 2. * FILLET), px(140.)),
             })),
             focus: false,
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Transparent,
             kind: WindowKind::AnchoredPopup(PopupOptions {
                 parent: bar,
@@ -446,7 +446,7 @@ fn ease_out_back(t: f32) -> f32 {
 }
 
 fn slow() -> f32 {
-    std::env::var("GPUI_SHELL_ANIM_SLOW").ok().and_then(|v| v.parse().ok()).unwrap_or(1.)
+    std::env::var("G0_SHELL_ANIM_SLOW").ok().and_then(|v| v.parse().ok()).unwrap_or(1.)
 }
 
 struct Island {

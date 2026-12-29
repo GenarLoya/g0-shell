@@ -1,9 +1,9 @@
-//! Launcher (sustituye a Walker): la interfaz es de gpui-shell, los datos y las acciones
+//! Launcher (sustituye a Walker): la interfaz es de g0-shell, los datos y las acciones
 //! los pone Elephant (elephant.rs).
 //!
-//!   gpui-shell launcher                 apps, calculadora, menús y búsqueda web
-//!   gpui-shell launcher clipboard       historial del portapapeles (con vista previa)
-//!   gpui-shell launcher menus:power     un menú de ~/.config/elephant/menus
+//!   g0-shell launcher                 apps, calculadora, menús y búsqueda web
+//!   g0-shell launcher clipboard       historial del portapapeles (con vista previa)
+//!   g0-shell launcher menus:power     un menú de ~/.config/elephant/menus
 //!
 //! Prefijos (como en Walker): `:` clipboard  `=` calculadora  `>` comando  `@` web
 //! `;` proveedores. El mismo atajo abre y cierra; con otro modo abierto, cambia de modo.
@@ -695,7 +695,7 @@ pub fn toggle(mode: Option<String>, cx: &mut App) {
     open(mode, true, cx);
 }
 
-/// Prueba sin tocar el teclado (`gpui-shell launcher-peek [modo]`): abre la vista sin
+/// Prueba sin tocar el teclado (`g0-shell launcher-peek [modo]`): abre la vista sin
 /// tomar el teclado y la cierra sola a los 2,5 s.
 pub fn peek(mode: Option<String>, cx: &mut App) {
     if cx.try_global::<Open>().and_then(|o| o.0.clone()).is_some() {
@@ -718,7 +718,7 @@ fn open(mode: Option<String>, keyboard: bool, cx: &mut App) {
     let locked = mode.clone();
     // La rueda, sin blur (su capa no casa con la regla de Hyprland); la gota, con blur
     // como la barra y sus paneles.
-    let namespace = if wheel_mode(mode.as_deref()) { "gpui-shell-wheel" } else { "gpui-shell-launcher" };
+    let namespace = if wheel_mode(mode.as_deref()) { "g0-shell-wheel" } else { "g0-shell-launcher" };
     let task = cx.open_window(
         WindowOptions {
             titlebar: None,
@@ -726,7 +726,7 @@ fn open(mode: Option<String>, keyboard: bool, cx: &mut App) {
                 origin: point(px(0.), px(0.)),
                 size: size(px(0.), px(0.)),
             })),
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Transparent,
             kind: WindowKind::LayerShell(LayerShellOptions {
                 namespace: namespace.to_string(),
@@ -752,7 +752,7 @@ fn open(mode: Option<String>, keyboard: bool, cx: &mut App) {
     .detach();
 }
 
-/// Ensayo de una animación de apagado (`gpui-shell launcher-fx <sleep|exit|reboot|off>`):
+/// Ensayo de una animación de apagado (`g0-shell launcher-fx <sleep|exit|reboot|off>`):
 /// abre el menú de apagado, selecciona la entrada y reproduce su animación sin ejecutarla.
 pub fn preview_fx(name: &str, cx: &mut App) {
     let Some(kind) = power::Fx::parse(name) else { return };

@@ -1,12 +1,12 @@
-//! `gpui-shell` sin argumentos: el servicio de la shell.
+//! `g0-shell` sin argumentos: el servicio de la shell.
 //!
 //! Levanta y vigila todo lo que la sesión necesita: el splash, elephant (motor
-//! del launcher) y la barra (`gpui-shell bar`, que también dibuja el fondo). Lo que muere se relanza con
+//! del launcher) y la barra (`g0-shell bar`, que también dibuja el fondo). Lo que muere se relanza con
 //! una espera creciente. Es un proceso ligero: sin GPUI ni hilos.
 //!
 //! - elephant sobrevive al servicio, y si ya corre en esta sesión se adopta.
 //! - La barra y el splash mueren con el servicio (PR_SET_PDEATHSIG).
-//! - `gpui-shell restart` lo cierra (con la barra) y arranca uno nuevo.
+//! - `g0-shell restart` lo cierra (con la barra) y arranca uno nuevo.
 //! - Una conexión a Wayland sin usar avisa del fin de la sesión: se cierra todo y se sale.
 
 use std::{
@@ -100,7 +100,7 @@ impl Unit {
     fn retry(&mut self, why: &str) {
         self.fails += 1;
         let wait = backoff(self.fails);
-        eprintln!("gpui-shell: {} terminó ({why}); se relanza en {} s", self.name, wait.as_secs());
+        eprintln!("g0-shell: {} terminó ({why}); se relanza en {} s", self.name, wait.as_secs());
         self.proc = Proc::Stopped { retry_at: Instant::now() + wait };
     }
 
@@ -108,7 +108,7 @@ impl Unit {
         self.started = Instant::now();
         if self.kind == Kind::Daemon {
             if let Some(pid) = find_running(self.name) {
-                eprintln!("gpui-shell: {} ya está en marcha (pid {pid})", self.name);
+                eprintln!("g0-shell: {} ya está en marcha (pid {pid})", self.name);
                 self.proc = Proc::Adopted(pid);
                 return;
             }
@@ -137,7 +137,7 @@ impl Unit {
         match cmd.spawn() {
             Ok(child) => self.proc = Proc::Child(child),
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                eprintln!("gpui-shell: {} no está instalado; sigo sin él", self.program.display());
+                eprintln!("g0-shell: {} no está instalado; sigo sin él", self.program.display());
                 self.proc = Proc::Finished;
             }
             Err(e) => self.retry(&e.to_string()),
@@ -213,14 +213,14 @@ fn session_ended(conn: &mut UnixStream) -> bool {
 }
 
 pub fn run() -> i32 {
-    let Some(_lock) = crate::lock::single_instance("gpui-shell-service") else {
-        eprintln!("gpui-shell: el servicio ya está en marcha");
+    let Some(_lock) = crate::lock::single_instance("g0-shell-service") else {
+        eprintln!("g0-shell: el servicio ya está en marcha");
         return 1;
     };
     let mut session = match connect_wayland() {
         Ok(conn) => conn,
         Err(e) => {
-            eprintln!("gpui-shell: no hay sesión de Wayland: {e}");
+            eprintln!("g0-shell: no hay sesión de Wayland: {e}");
             return 1;
         }
     };
@@ -228,7 +228,7 @@ pub fn run() -> i32 {
     let exe = match std::env::current_exe() {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("gpui-shell: no encuentro mi binario: {e}");
+            eprintln!("g0-shell: no encuentro mi binario: {e}");
             return 1;
         }
     };
@@ -250,7 +250,7 @@ pub fn run() -> i32 {
             break;
         }
     }
-    eprintln!("gpui-shell: la sesión terminó; cierro todo");
+    eprintln!("g0-shell: la sesión terminó; cierro todo");
     for pid in units.iter().filter_map(Unit::pid) {
         unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
     }
@@ -259,7 +259,7 @@ pub fn run() -> i32 {
 
 // ---------------------------------------------------------------- Reinicio
 
-/// ¿Es el servicio o la barra? Los demás `gpui-shell` (el bloqueo sobre todo) no se tocan.
+/// ¿Es el servicio o la barra? Los demás `g0-shell` (el bloqueo sobre todo) no se tocan.
 fn is_shell(cmdline: &[u8]) -> bool {
     let args: Vec<&[u8]> = cmdline.strip_suffix(b"\0").unwrap_or(cmdline).split(|b| *b == 0).skip(1).collect();
     args.is_empty() || args == [b"bar"]
@@ -276,35 +276,35 @@ fn wait_until(limit: Duration, mut done: impl FnMut() -> bool) -> bool {
     true
 }
 
-/// `gpui-shell restart`: cierra el servicio y la barra y arranca un servicio nuevo, suelto
+/// `g0-shell restart`: cierra el servicio y la barra y arranca un servicio nuevo, suelto
 /// de esta terminal. Si no había ninguno en marcha, solo lo arranca.
 pub fn restart() -> i32 {
     // Antes de cerrar nada: sin Wayland el nuevo no podría arrancar.
     if let Err(e) = connect_wayland() {
-        eprintln!("gpui-shell: no hay sesión de Wayland: {e}");
+        eprintln!("g0-shell: no hay sesión de Wayland: {e}");
         return 1;
     }
     let exe = match std::env::current_exe() {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("gpui-shell: no encuentro mi binario: {e}");
+            eprintln!("g0-shell: no encuentro mi binario: {e}");
             return 1;
         }
     };
     let me = std::process::id();
-    let shell: Vec<u32> = running("gpui-shell")
+    let shell: Vec<u32> = running("g0-shell")
         .into_iter()
         .filter(|pid| *pid != me && std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|c| is_shell(&c)))
         .collect();
-    let signal = |sig| shell.iter().filter(|p| is_running(**p, "gpui-shell")).for_each(|p| unsafe {
+    let signal = |sig| shell.iter().filter(|p| is_running(**p, "g0-shell")).for_each(|p| unsafe {
         libc::kill(*p as libc::pid_t, sig);
     });
-    let gone = || !shell.iter().any(|p| is_running(*p, "gpui-shell"));
+    let gone = || !shell.iter().any(|p| is_running(*p, "g0-shell"));
     signal(libc::SIGTERM);
     if !wait_until(Duration::from_secs(3), gone) {
         signal(libc::SIGKILL);
         if !wait_until(Duration::from_secs(2), gone) {
-            eprintln!("gpui-shell: la shell anterior no se cierra");
+            eprintln!("g0-shell: la shell anterior no se cierra");
             return 1;
         }
     }
@@ -320,7 +320,7 @@ pub fn restart() -> i32 {
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("gpui-shell: no pude arrancar el servicio: {e}");
+            eprintln!("g0-shell: no pude arrancar el servicio: {e}");
             return 1;
         }
     };
@@ -331,7 +331,7 @@ pub fn restart() -> i32 {
         died || UnixStream::connect(crate::socket_path()).is_ok()
     });
     if died || !ready {
-        eprintln!("gpui-shell: el servicio {}", if died { "terminó al arrancar" } else { "arrancó, pero la barra no responde" });
+        eprintln!("g0-shell: el servicio {}", if died { "terminó al arrancar" } else { "arrancó, pero la barra no responde" });
         return 1;
     }
     0
@@ -343,9 +343,9 @@ mod tests {
 
     #[test]
     fn restart_only_touches_service_and_bar() {
-        assert!(is_shell(b"/home/u/.local/bin/gpui-shell\0"));
-        assert!(is_shell(b"gpui-shell\0bar\0"));
-        for other in [&b"gpui-shell\0lock\0"[..], b"gpui-shell\0restart\0", b"gpui-shell\0greeter\0--demo\0"] {
+        assert!(is_shell(b"/home/u/.local/bin/g0-shell\0"));
+        assert!(is_shell(b"g0-shell\0bar\0"));
+        for other in [&b"g0-shell\0lock\0"[..], b"g0-shell\0restart\0", b"g0-shell\0greeter\0--demo\0"] {
             assert!(!is_shell(other));
         }
     }

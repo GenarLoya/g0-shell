@@ -68,7 +68,7 @@ fn capture(tx: crate::source::Tx<Levels>) {
         .map(|i| 0.5 - 0.5 * (2. * std::f32::consts::PI * i as f32 / (WINDOW - 1) as f32).cos())
         .collect();
     let freqs: [f32; BANDS] = std::array::from_fn(|i| F_LO * (F_HI / F_LO).powf(i as f32 / (BANDS - 1) as f32));
-    if std::env::var_os("GPUI_SHELL_VIZ_DEMO").is_some() {
+    if std::env::var_os("G0_SHELL_VIZ_DEMO").is_some() {
         return demo(tx, &hann, &freqs);
     }
     loop {
@@ -76,7 +76,7 @@ fn capture(tx: crate::source::Tx<Levels>) {
             return;
         }
         let child = Command::new("pw-record")
-            .args(["--raw", "-P", "{ stream.capture.sink = true node.name = gpui-shell-visualizer }"])
+            .args(["--raw", "-P", "{ stream.capture.sink = true node.name = g0-shell-visualizer }"])
             .args(["--rate", "44100", "--channels", "1", "--format", "f32", "--latency", "20ms", "-"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -113,7 +113,7 @@ fn capture(tx: crate::source::Tx<Levels>) {
     }
 }
 
-/// Prueba sin altavoces (GPUI_SHELL_VIZ_DEMO=1): bombo a 2 Hz, un barrido de 200 Hz a
+/// Prueba sin altavoces (G0_SHELL_VIZ_DEMO=1): bombo a 2 Hz, un barrido de 200 Hz a
 /// 6 kHz y ruido, por el mismo análisis que el audio de verdad.
 fn demo(tx: crate::source::Tx<Levels>, hann: &[f32], freqs: &[f32; BANDS]) {
     let mut ring = vec![0f32; WINDOW];

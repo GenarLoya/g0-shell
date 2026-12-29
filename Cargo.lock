@@ -1516,6 +1516,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "g0-shell"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "futures",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "libc",
+ "log",
+ "serde",
+ "serde_json",
+ "zbus 5.19.0",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1691,22 +1707,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "gpui-shell"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "futures",
- "gpui",
- "gpui_platform",
- "image",
- "libc",
- "log",
- "serde",
- "serde_json",
- "zbus 5.19.0",
 ]
 
 [[package]]

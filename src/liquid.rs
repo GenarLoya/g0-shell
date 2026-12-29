@@ -34,7 +34,7 @@ fn ease_out_back(t: f32) -> f32 {
 }
 
 fn slow() -> f32 {
-    std::env::var("GPUI_SHELL_ANIM_SLOW").ok().and_then(|v| v.parse().ok()).unwrap_or(1.)
+    std::env::var("G0_SHELL_ANIM_SLOW").ok().and_then(|v| v.parse().ok()).unwrap_or(1.)
 }
 
 #[derive(Clone)]
@@ -279,7 +279,7 @@ fn open_at(
             titlebar: None,
             window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: win })),
             focus: p.grab,
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Transparent,
             kind: WindowKind::AnchoredPopup(PopupOptions {
                 parent: p.parent,

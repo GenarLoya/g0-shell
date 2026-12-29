@@ -1,7 +1,7 @@
-//! Greeter (pantalla de inicio de sesión) con la estética de gpui-shell.
+//! Greeter (pantalla de inicio de sesión) con la estética de g0-shell.
 //!
-//!   gpui-shell greeter          con greetd ($GREETD_SOCK): inicia sesiones de verdad
-//!   gpui-shell greeter --demo   modo prueba, en una ventana normal: no toca greetd, la
+//!   g0-shell greeter          con greetd ($GREETD_SOCK): inicia sesiones de verdad
+//!   g0-shell greeter --demo   modo prueba, en una ventana normal: no toca greetd, la
 //!                               contraseña "demo" entra y cualquier otra falla
 //!
 //! Sin $GREETD_SOCK siempre es modo prueba, aunque no se pase --demo.
@@ -1145,13 +1145,13 @@ impl Render for Greeter {
     }
 }
 
-/// `gpui-shell greeter [--demo]`.
+/// `g0-shell greeter [--demo]`.
 pub fn run(args: &[String]) -> i32 {
     if args.first().is_some_and(|a| a == "sync") {
         return match backend::sync(args.get(1).map(std::path::Path::new)) {
             Ok(()) => 0,
             Err(e) => {
-                eprintln!("gpui-shell greeter sync: {e}");
+                eprintln!("g0-shell greeter sync: {e}");
                 1
             }
         };
@@ -1159,7 +1159,7 @@ pub fn run(args: &[String]) -> i32 {
     let demo = args.iter().any(|a| a == "--demo");
     let backend = Backend::detect(demo);
     if !demo && backend.is_demo() {
-        eprintln!("gpui-shell greeter: sin $GREETD_SOCK, arranco en modo prueba");
+        eprintln!("g0-shell greeter: sin $GREETD_SOCK, arranco en modo prueba");
     }
     unsafe { libc::setlocale(libc::LC_TIME, c"".as_ptr()) };
     application().run(move |cx: &mut App| {
@@ -1177,7 +1177,7 @@ pub fn run(args: &[String]) -> i32 {
         );
         cx.spawn(async move |cx| {
             if let Err(e) = opened.await {
-                eprintln!("gpui-shell greeter: no pude abrir la ventana: {e}");
+                eprintln!("g0-shell greeter: no pude abrir la ventana: {e}");
                 cx.update(|cx| cx.quit());
             }
         })
@@ -1195,13 +1195,13 @@ impl Render for LockBackdrop {
     }
 }
 
-/// `gpui-shell lock [--demo]`: bloquea la sesión (ext-session-lock) con la interfaz del
+/// `g0-shell lock [--demo]`: bloquea la sesión (ext-session-lock) con la interfaz del
 /// greeter. La primera pantalla lleva el formulario; las demás quedan en negro.
 pub fn run_lock(args: &[String]) -> i32 {
     let demo = args.iter().any(|a| a == "--demo");
     crate::lock::abort_on_panic();
-    let Some(_guard) = crate::lock::single_instance("gpui-shell-lock") else {
-        eprintln!("gpui-shell lock: ya hay un bloqueo en marcha");
+    let Some(_guard) = crate::lock::single_instance("g0-shell-lock") else {
+        eprintln!("g0-shell lock: ya hay un bloqueo en marcha");
         return 0;
     };
     unsafe { libc::setlocale(libc::LC_TIME, c"".as_ptr()) };
@@ -1216,8 +1216,8 @@ pub fn run_lock(args: &[String]) -> i32 {
         Theme::init(cx);
         // Primero las ventanas se desvanecen (el velo); luego el bloqueo.
         crate::lock::conceal_then(cx, screen, move |cx| open_locks(cx, backend));
-        // Prueba (solo con --demo): GPUI_SHELL_DEMO_UNLOCK=segundos desbloquea sola.
-        if let Some(secs) = std::env::var("GPUI_SHELL_DEMO_UNLOCK").ok().and_then(|v| v.parse::<f32>().ok()).filter(|_| demo) {
+        // Prueba (solo con --demo): G0_SHELL_DEMO_UNLOCK=segundos desbloquea sola.
+        if let Some(secs) = std::env::var("G0_SHELL_DEMO_UNLOCK").ok().and_then(|v| v.parse::<f32>().ok()).filter(|_| demo) {
             cx.spawn(async move |cx| {
                 cx.background_executor().timer(Duration::from_secs_f32(secs)).await;
                 let _ = cx.update(crate::lock::unlock);
@@ -1232,7 +1232,7 @@ pub fn run_lock(args: &[String]) -> i32 {
 fn open_locks(cx: &mut App, backend: Backend) {
     let mut displays = cx.displays();
     if displays.is_empty() {
-        eprintln!("gpui-shell lock: no hay pantallas");
+        eprintln!("g0-shell lock: no hay pantallas");
     }
     let first = displays.first().map(|d| d.id());
     displays.sort_by_key(|d| Some(d.id()) != first);
@@ -1242,7 +1242,7 @@ fn open_locks(cx: &mut App, backend: Backend) {
         let backend = backend.clone();
         // Solo importa si falla: sin superficie de bloqueo no hay nada que hacer.
         let failed = |e: anyhow::Error, cx: &mut gpui::AsyncApp| {
-            eprintln!("gpui-shell lock: no pude bloquear: {e}");
+            eprintln!("g0-shell lock: no pude bloquear: {e}");
             // El velo, si lo hay, se va con el proceso.
             cx.update(|cx| cx.quit());
         };

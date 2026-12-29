@@ -1,4 +1,4 @@
-//! Captura de pantalla (`gpui-shell screenshot`, Mod+Shift+S).
+//! Captura de pantalla (`g0-shell screenshot`, Mod+Shift+S).
 //!
 //! Congela la pantalla enfocada (grim) y la muestra a pantalla completa, oscurecida. Se
 //! elige qué capturar y, sin moverlo de sitio, se dibuja encima, a mano o con formas:
@@ -862,11 +862,11 @@ fn open_window(grab: Grab, cx: &mut App) -> gpui::Task<gpui::Result<WindowHandle
         WindowOptions {
             titlebar: None,
             window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Opaque,
             // Sin display_id: el compositor usa la pantalla enfocada, la que se capturó.
             kind: WindowKind::LayerShell(LayerShellOptions {
-                // Sin blur ni animación de capa (gpui-shell.lua).
+                // Sin blur ni animación de capa (g0-shell.lua).
                 namespace: "gpui-screenshot".to_string(),
                 layer: Layer::Overlay,
                 anchor: Anchor::TOP | Anchor::RIGHT | Anchor::BOTTOM | Anchor::LEFT,

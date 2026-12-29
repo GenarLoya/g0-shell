@@ -1,7 +1,7 @@
 //! Colores de la barra.
 //!
-//! Por defecto, la paleta Aura. Si existe ~/.config/gpui-shell/.gen/colors.json (lo genera
-//! `gpui-shell theme` (themegen.rs) en modo "auto", no versionado) sus valores la reemplazan.
+//! Por defecto, la paleta Aura. Si existe ~/.config/g0-shell/.gen/colors.json (lo genera
+//! `g0-shell theme` (themegen.rs) en modo "auto", no versionado) sus valores la reemplazan.
 //! El archivo se vigila: al cambiar o desaparecer se recarga y se redibuja la barra.
 
 use gpui::{App, Global, Hsla, Rgba};
@@ -111,7 +111,7 @@ impl Theme {
         let config = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));
-        config.join("gpui-shell/.gen/colors.json")
+        config.join("g0-shell/.gen/colors.json")
     }
 
     /// Aura + lo que haya en colors.json (si existe y es válido).
@@ -127,7 +127,7 @@ impl Theme {
         match serde_json::from_str(&text) {
             Ok(f) => Theme::from_file(f),
             Err(e) => {
-                eprintln!("gpui-shell: colors.json inválido ({e}); uso Aura");
+                eprintln!("g0-shell: colors.json inválido ({e}); uso Aura");
                 Theme::default()
             }
         }

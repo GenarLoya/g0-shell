@@ -1,4 +1,4 @@
-//! `gpui-shell splash`: pantalla de carga al iniciar sesión.
+//! `g0-shell splash`: pantalla de carga al iniciar sesión.
 //!
 //! Lo primero del autoarranque de Hyprland. Una capa a pantalla completa, por encima de
 //! todo (barra incluida), con el fondo desenfocado y oscurecido del greeter
@@ -36,7 +36,7 @@ fn desktop_ready() -> bool {
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
         .unwrap_or_default();
-    ["gpui-shell", crate::wallpaper::NAMESPACE].iter().all(|n| layers.contains(&format!("\"namespace\": \"{n}\"")))
+    ["g0-shell", crate::wallpaper::NAMESPACE].iter().all(|n| layers.contains(&format!("\"namespace\": \"{n}\"")))
 }
 
 struct Splash {
@@ -132,11 +132,11 @@ pub fn run() -> i32 {
             WindowOptions {
                 titlebar: None,
                 window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
-                app_id: Some("gpui-shell".to_string()),
+                app_id: Some("g0-shell".to_string()),
                 window_background: WindowBackgroundAppearance::Transparent,
                 focus: false,
                 kind: WindowKind::LayerShell(LayerShellOptions {
-                    // Fuera de "gpui-shell*" (sin blur) y sin animación de capa (gpui-shell.lua).
+                    // Fuera de "g0-shell*" (sin blur) y sin animación de capa (g0-shell.lua).
                     namespace: "gpui-splash".to_string(),
                     layer: Layer::Overlay,
                     anchor: Anchor::TOP | Anchor::RIGHT | Anchor::BOTTOM | Anchor::LEFT,
@@ -151,7 +151,7 @@ pub fn run() -> i32 {
         );
         cx.spawn(async move |cx| {
             if let Err(e) = task.await {
-                eprintln!("gpui-shell splash: {e}");
+                eprintln!("g0-shell splash: {e}");
                 let _ = cx.update(|cx| cx.quit());
             }
         })

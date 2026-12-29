@@ -23,7 +23,7 @@ pub fn watch<E: 'static, T: Send + 'static>(
     let closer = tx.clone();
     cx.on_release(move |_, _| closer.close_channel()).detach();
     std::thread::Builder::new()
-        .name(format!("gpui-shell-{name}"))
+        .name(format!("g0-shell-{name}"))
         .spawn(move || producer(tx))
         .expect("no se pudo crear el hilo");
     cx.spawn(async move |this, cx| {

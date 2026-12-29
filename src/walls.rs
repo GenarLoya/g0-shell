@@ -1,4 +1,4 @@
-//! Selector de fondos "cuarto oscuro" (`gpui-shell walls`, Mod+Shift+W).
+//! Selector de fondos "cuarto oscuro" (`g0-shell walls`, Mod+Shift+W).
 //!
 //! Capa a pantalla completa bajo la barra (detrás de ella, `BarStrip`): el fondo seleccionado la llena (tapa las
 //! ventanas), así que lo que se ve es el escritorio tal como va a quedar. Abajo, un
@@ -810,12 +810,12 @@ fn open_bar_strip(picker: WindowHandle<Walls>, cx: &mut App) {
         WindowOptions {
             titlebar: None,
             window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Transparent,
             focus: false,
             display_id: display,
             kind: WindowKind::LayerShell(LayerShellOptions {
-                namespace: "gpui-shell-walls".to_string(),
+                namespace: "g0-shell-walls".to_string(),
                 layer: Layer::Bottom,
                 anchor: Anchor::TOP | Anchor::RIGHT | Anchor::BOTTOM | Anchor::LEFT,
                 exclusive_zone: Some(px(-1.)),
@@ -854,10 +854,10 @@ pub fn toggle(cx: &mut App) {
                 origin: point(px(0.), px(0.)),
                 size: size(px(0.), px(0.)),
             })),
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Transparent,
             kind: WindowKind::LayerShell(LayerShellOptions {
-                namespace: "gpui-shell-walls".to_string(),
+                namespace: "g0-shell-walls".to_string(),
                 layer: Layer::Overlay,
                 anchor: Anchor::TOP | Anchor::RIGHT | Anchor::BOTTOM | Anchor::LEFT,
                 exclusive_zone: None,

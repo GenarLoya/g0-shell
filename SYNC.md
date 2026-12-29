@@ -1,7 +1,7 @@
 # Sincronizar los dotfiles en otra PC (instrucciones para un agente)
 
 Objetivo: dejar esta máquina con los mismos dotfiles que la PC principal (usuario
-`genarold`, Arch Linux, Hyprland con config en Lua y la barra `gpui-shell`).
+`genarold`, Arch Linux, Hyprland con config en Lua y la barra `g0-shell`).
 
 Lee todo antes de empezar. Responde al usuario en español.
 
@@ -14,7 +14,7 @@ Lee todo antes de empezar. Responde al usuario en español.
 - **No borres ni sobrescribas archivos del usuario** sin moverlos antes a
   `~/.dotfiles-backup/` (conservando la ruta) y sin avisarle.
 - No cierres procesos que no hayas lanzado tú, salvo la barra (paso 5).
-- No ejecutes `cargo fmt` en `~/.config/gpui-shell`.
+- No ejecutes `cargo fmt` en `~/.config/g0-shell`.
 - **Nunca uses `git stash -u`, `git clean` ni `git add -A` en este repo sin limitar las rutas.**
   El work-tree es todo `$HOME`, así que para git "untracked" es todo el home.
 
@@ -22,7 +22,7 @@ Lee todo antes de empezar. Responde al usuario en español.
 
 Es un repo bare:
 
-- Repo: `~/.dotfiles`
+- Repo: `~/.g0-dotfiles`
 - Work-tree: `$HOME`
 - Rama: `gpui-shell`
 - Remoto: `https://github.com/GenarLoya/g0Dots-bare.git`
@@ -30,20 +30,20 @@ Es un repo bare:
 Para operar con él:
 
 ```bash
-dot() { git --git-dir="$HOME/.dotfiles" --work-tree="$HOME" "$@"; }
+dot() { git --git-dir="$HOME/.g0-dotfiles" --work-tree="$HOME" "$@"; }
 ```
 
 Para el usuario, en fish, el atajo persistente es:
-`alias --save dot 'git --git-dir=$HOME/.dotfiles --work-tree=$HOME'`.
+`alias --save dot 'git --git-dir=$HOME/.g0-dotfiles --work-tree=$HOME'`.
 
 ## 1. Comprobar el estado
 
 ```bash
-test -d ~/.dotfiles && echo existe || echo no-existe
+test -d ~/.g0-dotfiles && echo existe || echo no-existe
 pacman -Qq hyprland kitty rustup 2>&1
 ```
 
-## 2a. Si `~/.dotfiles` ya existe
+## 2a. Si `~/.g0-dotfiles` ya existe
 
 ```bash
 dot fetch origin
@@ -52,7 +52,7 @@ dot status -s -uall -- $(dot ls-tree -d --name-only origin/gpui-shell .config/ |
 ```
 
 Si hay cambios locales, enséñaselos al usuario y pregúntale si los guardas. Para guardarlos,
-haz un stash limitado a las carpetas del repo. Excluye `.config/gpui-shell/target`:
+haz un stash limitado a las carpetas del repo. Excluye `.config/g0-shell/target`:
 
 ```bash
 dot stash push -u -m "local antes de sincronizar" -- <carpetas de la lista anterior>
@@ -71,7 +71,7 @@ reset ni merge por tu cuenta.
 ## 2b. Si no existe
 
 ```bash
-git clone --bare https://github.com/GenarLoya/g0Dots-bare.git ~/.dotfiles
+git clone --bare https://github.com/GenarLoya/g0Dots-bare.git ~/.g0-dotfiles
 dot config status.showUntrackedFiles no
 dot checkout gpui-shell
 ```
@@ -98,12 +98,12 @@ instalan con su helper (`paru`/`yay`, si tiene alguno).
 Rust: si `cargo` no existe tras instalar rustup, ejecuta `rustup default stable` (no necesita
 sudo).
 
-## 4. Compilar e instalar gpui-shell
+## 4. Compilar e instalar g0-shell
 
 ```bash
-cd ~/.config/gpui-shell
+cd ~/.config/g0-shell
 cargo build --release
-install -Dm755 target/release/gpui-shell ~/.local/bin/gpui-shell
+install -Dm755 target/release/g0-shell ~/.local/bin/g0-shell
 ```
 
 La primera compilación tarda varios minutos. El crate `vendor/gpui_platform_linux` es una
@@ -115,17 +115,17 @@ Si falla por una librería del sistema que falta, identifica el paquete y pídes
 ## 5. Aplicar (solo si hay una sesión de Hyprland abierta)
 
 ```bash
-~/.local/bin/gpui-shell theme apply   # genera colores en las carpetas .gen (no están en git)
-~/.local/bin/gpui-shell restart       # arranca o reinicia la shell con el binario nuevo
+~/.local/bin/g0-shell theme apply   # genera colores en las carpetas .gen (no están en git)
+~/.local/bin/g0-shell restart       # arranca o reinicia la shell con el binario nuevo
 hyprctl reload
 ```
 
 Si no hay sesión gráfica, no hace falta: `~/.config/hypr/modules/autostart.lua` lanza
-`gpui-shell` al iniciar Hyprland, y este servicio levanta y vigila el splash, la barra
+`g0-shell` al iniciar Hyprland, y este servicio levanta y vigila el splash, la barra
 (que también dibuja el fondo de pantalla) y `elephant`. Dile al usuario que, al
-entrar, ejecute `gpui-shell theme apply` una vez.
+entrar, ejecute `g0-shell theme apply` una vez.
 
-`gpui-shell restart` cierra el servicio y la barra y arranca uno nuevo, que adopta `elephant` si
+`g0-shell restart` cierra el servicio y la barra y arranca uno nuevo, que adopta `elephant` si
 ya corre. También se cierran el lanzador o los menús que estén abiertos; el bloqueo no se toca.
 
 ## 6. Configuración del sistema (necesita sudo; dásela al usuario, opcional)
@@ -135,7 +135,7 @@ El repo no cubre nada de esto. Pregunta al usuario qué quiere replicar.
 **Binario del greeter y del bloqueo** (hay que repetirlo tras cada recompilación):
 
 ```fish
-sudo install -Dm755 ~/.local/bin/gpui-shell /usr/local/bin/gpui-shell
+sudo install -Dm755 ~/.local/bin/g0-shell /usr/local/bin/g0-shell
 ```
 
 **greetd** (`/etc/greetd/config.toml`, después `sudo systemctl enable greetd`):
@@ -145,7 +145,7 @@ sudo install -Dm755 ~/.local/bin/gpui-shell /usr/local/bin/gpui-shell
 vt = 1
 
 [default_session]
-command = "systemd-cat -t gpui-greeter cage -s -m last -- /usr/local/bin/gpui-shell greeter"
+command = "systemd-cat -t gpui-greeter cage -s -m last -- /usr/local/bin/g0-shell greeter"
 user = "greeter"
 ```
 

@@ -155,11 +155,11 @@ fn ease_out_back(t: f32) -> f32 {
     1. + c3 * (t - 1.).powi(3) + c1 * (t - 1.).powi(2)
 }
 
-/// Depuración: GPUI_SHELL_ANIM_SLOW=N ralentiza las animaciones N veces.
+/// Depuración: G0_SHELL_ANIM_SLOW=N ralentiza las animaciones N veces.
 fn slow() -> f32 {
     static SLOW: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *SLOW.get_or_init(|| {
-        std::env::var("GPUI_SHELL_ANIM_SLOW").ok().and_then(|v| v.parse().ok()).unwrap_or(1.)
+        std::env::var("G0_SHELL_ANIM_SLOW").ok().and_then(|v| v.parse().ok()).unwrap_or(1.)
     })
 }
 
@@ -320,8 +320,8 @@ impl Panel {
             this.data.set_local(l);
             cx.notify();
         });
-        // Depuración: GPUI_SHELL_DEBUG_PASSWORD=<red> abre su contraseña (sin clics).
-        if let Ok(name) = std::env::var("GPUI_SHELL_DEBUG_PASSWORD") {
+        // Depuración: G0_SHELL_DEBUG_PASSWORD=<red> abre su contraseña (sin clics).
+        if let Ok(name) = std::env::var("G0_SHELL_DEBUG_PASSWORD") {
             if let Some(n) = panel.data.nets.iter().find(|n| n.name.as_ref() == name) {
                 panel.password = Some(Password { path: n.path.clone(), name: n.name.clone(), ..Default::default() });
             }
@@ -334,9 +334,9 @@ impl Panel {
         cx.observe(&cpu, |_, _, cx| cx.notify()).detach();
         cx.observe(&mem, |_, _, cx| cx.notify()).detach();
         cx.on_release(|this: &mut Self, cx| this.drop_catcher(cx)).detach();
-        // Depuración: GPUI_SHELL_DEBUG_KEYS="down right enter" pulsa esas teclas (una
+        // Depuración: G0_SHELL_DEBUG_KEYS="down right enter" pulsa esas teclas (una
         // cada 400 ms, tras abrir) para probar la navegación sin teclado.
-        if let Ok(keys) = std::env::var("GPUI_SHELL_DEBUG_KEYS") {
+        if let Ok(keys) = std::env::var("G0_SHELL_DEBUG_KEYS") {
             let keys: Vec<&'static str> = Box::leak(keys.into_boxed_str()).split_whitespace().collect();
             cx.spawn(async move |this, cx| {
                 for k in keys {
@@ -418,10 +418,10 @@ impl Panel {
                     origin: point(px(0.), px(0.)),
                     size: size(px(0.), px(0.)),
                 })),
-                app_id: Some("gpui-shell".to_string()),
+                app_id: Some("g0-shell".to_string()),
                 window_background: WindowBackgroundAppearance::Transparent,
                 kind: WindowKind::LayerShell(LayerShellOptions {
-                    namespace: "gpui-shell-input".to_string(),
+                    namespace: "g0-shell-input".to_string(),
                     layer: Layer::Top,
                     anchor: Anchor::TOP | Anchor::RIGHT | Anchor::BOTTOM | Anchor::LEFT,
                     exclusive_zone: None,
@@ -1699,7 +1699,7 @@ pub fn open(
                 size: size(px(W + FILLET), px(MAX_H + FILLET)),
             })),
             focus: false,
-            app_id: Some("gpui-shell".to_string()),
+            app_id: Some("g0-shell".to_string()),
             window_background: WindowBackgroundAppearance::Transparent,
             kind: WindowKind::AnchoredPopup(PopupOptions {
                 parent: place.parent,

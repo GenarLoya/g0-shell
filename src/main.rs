@@ -1,8 +1,8 @@
-//! gpui-shell — la shell del escritorio, en GPUI.
+//! g0-shell — la shell del escritorio, en GPUI.
 //!
-//! Sin argumentos es el servicio que levanta y vigila todo (service.rs). `gpui-shell bar`
-//! es la barra superior: superficie layer-shell anclada arriba de borde a borde, con namespace "gpui-shell"
-//! (Hyprland le aplica blur: ~/.config/hypr/modules/gpui-shell.lua).
+//! Sin argumentos es el servicio que levanta y vigila todo (service.rs). `g0-shell bar`
+//! es la barra superior: superficie layer-shell anclada arriba de borde a borde, con namespace "g0-shell"
+//! (Hyprland le aplica blur: ~/.config/hypr/modules/g0-shell.lua).
 
 mod bar;
 mod elephant;
@@ -34,12 +34,12 @@ use gpui::{
 };
 use gpui_platform::application;
 
-/// Socket de órdenes: `gpui-shell panel [main|wifi|bluetooth]`, `gpui-shell walls` o
-/// `gpui-shell launcher [modo]` habla con la barra que
+/// Socket de órdenes: `g0-shell panel [main|wifi|bluetooth]`, `g0-shell walls` o
+/// `g0-shell launcher [modo]` habla con la barra que
 /// está en marcha (atajos de Hyprland).
 fn socket_path() -> std::path::PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| "/tmp".into());
-    std::path::PathBuf::from(dir).join("gpui-shell.sock")
+    std::path::PathBuf::from(dir).join("g0-shell.sock")
 }
 
 fn send_command(args: &[String]) -> ! {
@@ -51,7 +51,7 @@ fn send_command(args: &[String]) -> ! {
             std::process::exit(0)
         }
         Err(e) => {
-            eprintln!("gpui-shell no está en marcha: {e}");
+            eprintln!("g0-shell no está en marcha: {e}");
             std::process::exit(1)
         }
     }
@@ -118,35 +118,35 @@ fn listen(cx: &mut App) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    // `gpui-shell theme …`: el generador del tema, sin hablar con la barra.
+    // `g0-shell theme …`: el generador del tema, sin hablar con la barra.
     if args.first().is_some_and(|a| a == "theme") {
         std::process::exit(themegen::cli(&args[1..]));
     }
-    // `gpui-shell lock [--demo]`: pantalla de bloqueo (greeter/ + lock.rs + pam.rs).
+    // `g0-shell lock [--demo]`: pantalla de bloqueo (greeter/ + lock.rs + pam.rs).
     if args.first().is_some_and(|a| a == "lock") {
         std::process::exit(greeter::run_lock(&args[1..]));
     }
-    // `gpui-shell lock-test`: prueba del bloqueo (lock.rs): bloquea 5 s y desbloquea sola.
+    // `g0-shell lock-test`: prueba del bloqueo (lock.rs): bloquea 5 s y desbloquea sola.
     if args.first().is_some_and(|a| a == "lock-test") {
         std::process::exit(lock::run_test());
     }
-    // `gpui-shell splash`: pantalla de carga al iniciar sesión (splash.rs).
+    // `g0-shell splash`: pantalla de carga al iniciar sesión (splash.rs).
     if args.first().is_some_and(|a| a == "splash") {
         std::process::exit(splash::run());
     }
-    // `gpui-shell greeter [--demo]`: pantalla de inicio de sesión (greeter/).
+    // `g0-shell greeter [--demo]`: pantalla de inicio de sesión (greeter/).
     if args.first().is_some_and(|a| a == "greeter") {
         std::process::exit(greeter::run(&args[1..]));
     }
-    // `gpui-shell`: el servicio, que levanta y vigila todo, barra incluida (service.rs).
+    // `g0-shell`: el servicio, que levanta y vigila todo, barra incluida (service.rs).
     if args.is_empty() {
         std::process::exit(service::run());
     }
-    // `gpui-shell restart`: cierra servicio y barra y los vuelve a arrancar.
+    // `g0-shell restart`: cierra servicio y barra y los vuelve a arrancar.
     if args == ["restart"] {
         std::process::exit(service::restart());
     }
-    // `gpui-shell bar`: la barra, sola. El resto son órdenes para la que está en marcha.
+    // `g0-shell bar`: la barra, sola. El resto son órdenes para la que está en marcha.
     if args.first().is_some_and(|a| a == "wallpaper") {
         match wallpaper::cli_args(&args) {
             Ok(args) => send_command(&args),
@@ -177,10 +177,10 @@ fn main() {
                     origin: point(px(0.), px(0.)),
                     size: Size::new(px(0.), px(bar::HEIGHT)),
                 })),
-                app_id: Some("gpui-shell".to_string()),
+                app_id: Some("g0-shell".to_string()),
                 window_background: WindowBackgroundAppearance::Transparent,
                 kind: WindowKind::LayerShell(LayerShellOptions {
-                    namespace: "gpui-shell".to_string(),
+                    namespace: "g0-shell".to_string(),
                     layer: Layer::Top,
                     anchor: Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
                     exclusive_zone: Some(px(bar::HEIGHT)),
@@ -192,9 +192,9 @@ fn main() {
             |_, cx| cx.new(bar::Bar::new),
         );
 
-        // Depuración: GPUI_SHELL_DEBUG_PANEL="x0,x1" abre el panel al arrancar como si se
+        // Depuración: G0_SHELL_DEBUG_PANEL="x0,x1" abre el panel al arrancar como si se
         // hubiera pulsado un módulo entre esas x (para probarlo sin ratón).
-        let debug = std::env::var("GPUI_SHELL_DEBUG_PANEL").ok().and_then(|v| {
+        let debug = std::env::var("G0_SHELL_DEBUG_PANEL").ok().and_then(|v| {
             let (a, b) = v.split_once(',')?;
             Some((a.trim().parse::<f32>().ok()?, b.trim().parse::<f32>().ok()?))
         });
@@ -208,8 +208,8 @@ fn main() {
                 rect.set(gpui::Bounds::from_corners(point(px(x0), px(0.)), point(px(x1), px(bar::HEIGHT))));
                 popup::toggle_panel(&rect, window, cx);
             });
-            // GPUI_SHELL_DEBUG_PANEL_KILL=ms: lo destruye tras ese tiempo (simula popup_done).
-            if let Some(ms) = std::env::var("GPUI_SHELL_DEBUG_PANEL_KILL").ok().and_then(|v| v.parse().ok()) {
+            // G0_SHELL_DEBUG_PANEL_KILL=ms: lo destruye tras ese tiempo (simula popup_done).
+            if let Some(ms) = std::env::var("G0_SHELL_DEBUG_PANEL_KILL").ok().and_then(|v| v.parse().ok()) {
                 cx.background_executor().timer(std::time::Duration::from_millis(ms)).await;
                 cx.update(popup::debug_destroy_menu);
             }

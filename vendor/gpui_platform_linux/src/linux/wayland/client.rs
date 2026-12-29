@@ -259,7 +259,7 @@ pub struct Globals {
         Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
     pub decoration_manager: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
     pub layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
-    /// gpui-shell: ext-session-lock (ver window.rs) y el bloqueo en curso.
+    /// g0-shell: ext-session-lock (ver window.rs) y el bloqueo en curso.
     pub session_lock_manager: Option<ext_session_lock_manager_v1::ExtSessionLockManagerV1>,
     pub session_lock: Rc<RefCell<Weak<super::window::SessionLock>>>,
     pub kde_blur_manager: Option<org_kde_kwin_blur_manager::OrgKdeKwinBlurManager>,
@@ -1357,7 +1357,7 @@ impl WaylandConnection {
                 .find(|(id, _)| id.protocol_id() as u64 == target_protocol_id)
                 .map(|(_, output)| output.clone())
         });
-        // gpui-shell: una superficie de bloqueo necesita pantalla; sin display_id, la primera.
+        // g0-shell: una superficie de bloqueo necesita pantalla; sin display_id, la primera.
         let target_output = target_output.or_else(|| {
             super::window::is_session_lock(&params.kind)
                 .then(|| state.wl_outputs.iter().next().map(|(_, o)| o.clone()))

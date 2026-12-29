@@ -14,14 +14,14 @@ use std::{
 };
 
 /// Carpeta con el tema y el fondo que ve el greeter (el usuario `greeter` no puede leer
-/// el ~/.config de nadie: `gpui-shell greeter sync` copia aquí los del usuario).
+/// el ~/.config de nadie: `g0-shell greeter sync` copia aquí los del usuario).
 pub const SHARED_DIR: &str = "/var/lib/gpui-greeter";
 
 #[derive(Clone)]
 pub enum Backend {
     Demo,
     Greetd(PathBuf),
-    /// Pantalla de bloqueo (`gpui-shell lock`): la contraseña se comprueba con PAM.
+    /// Pantalla de bloqueo (`g0-shell lock`): la contraseña se comprueba con PAM.
     /// `demo`: bloquea de verdad pero acepta "demo" (para probarlo en un Hyprland anidado).
     Lock { demo: bool },
 }
@@ -278,7 +278,7 @@ pub fn wallpaper(backend: &Backend) -> Option<PathBuf> {
             .find(|p| p.file_stem().is_some_and(|s| s == "wallpaper")),
         Backend::Demo | Backend::Lock { .. } => {
             // Para pruebas (p. ej. en un Hyprland anidado).
-            if let Some(p) = std::env::var_os("GPUI_SHELL_WALLPAPER") {
+            if let Some(p) = std::env::var_os("G0_SHELL_WALLPAPER") {
                 return Some(PathBuf::from(p));
             }
             crate::wallpaper::current()
@@ -338,7 +338,7 @@ pub fn render_image(path: &Path) -> Option<std::sync::Arc<gpui::RenderImage>> {
     Some(std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(rgba)])))
 }
 
-/// `gpui-shell greeter sync [fondo]`: copia el tema y el fondo (a tamaño de pantalla y
+/// `g0-shell greeter sync [fondo]`: copia el tema y el fondo (a tamaño de pantalla y
 /// desenfocado) a /var/lib/gpui-greeter, de donde los lee el greeter, que corre como
 /// otro usuario. `theme apply` lo llama solo cuando esa carpeta existe.
 pub fn sync(wall: Option<&Path>) -> Result<(), String> {
