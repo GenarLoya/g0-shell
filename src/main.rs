@@ -17,6 +17,7 @@ mod pam;
 mod panel;
 mod popup;
 mod shared;
+mod splash;
 mod source;
 mod theme;
 mod themegen;
@@ -117,6 +118,10 @@ fn main() {
     // `gpui-shell lock-test`: prueba del bloqueo (lock.rs): bloquea 5 s y desbloquea sola.
     if args.first().is_some_and(|a| a == "lock-test") {
         std::process::exit(lock::run_test());
+    }
+    // `gpui-shell splash`: pantalla de carga al iniciar sesión (splash.rs).
+    if args.first().is_some_and(|a| a == "splash") {
+        std::process::exit(splash::run());
     }
     // `gpui-shell greeter [--demo]`: pantalla de inicio de sesión (greeter/).
     if args.first().is_some_and(|a| a == "greeter") {
