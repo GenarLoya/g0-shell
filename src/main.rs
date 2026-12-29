@@ -8,6 +8,7 @@ mod bar;
 mod dot;
 mod elephant;
 mod greeter;
+mod help;
 mod icons;
 mod install;
 mod launcher;
@@ -120,6 +121,15 @@ fn listen(cx: &mut App) {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // `g0-shell help`, `g0-shell <orden> --help` y las órdenes que no existen (help.rs).
+    if let Some(code) = help::handle(&args) {
+        std::process::exit(code);
+    }
+    // Una vista mal escrita se perdería en silencio al otro lado del socket.
+    if args.first().is_some_and(|a| a == "panel") && args.get(1).is_some_and(|v| panel::View::parse(v).is_none()) {
+        eprintln!("usage: g0-shell panel [main|wifi|bluetooth]");
+        std::process::exit(1);
+    }
     // `g0-shell theme …`: el generador del tema, sin hablar con la barra.
     if args.first().is_some_and(|a| a == "theme") {
         std::process::exit(themegen::cli(&args[1..]));

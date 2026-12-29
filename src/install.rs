@@ -712,12 +712,20 @@ const STEPS: &[Step] = &[
     ("finish", "Colors and shell", finish),
 ];
 
-fn usage() -> i32 {
-    eprintln!("usage: g0-shell install [--dry-run] [--yes] [step…]\n\nsteps (all by default):");
+/// Para help.rs: las opciones y los pasos.
+pub fn help() -> String {
+    let mut out = String::from(
+        "Compares this machine with what the shell needs, shows only what is missing and asks\n\
+         before each step. Safe to run again. Run it as your user: it calls sudo when needed.\n\n\
+         Options:\n  \
+         -n, --dry-run  Show the changes without applying them\n  \
+         -y, --yes      Apply everything without asking\n\n\
+         Steps (all by default):\n",
+    );
     for (id, title, _) in STEPS {
-        eprintln!("  {id:<10} {title}");
+        out += &format!("  {id:<10} {title}\n");
     }
-    1
+    out
 }
 
 fn confirm() -> bool {
@@ -737,7 +745,10 @@ pub fn cli(args: &[String]) -> i32 {
             id if STEPS.iter().any(|(s, ..)| *s == id) => {
                 only.insert(id);
             }
-            _ => return usage(),
+            _ => {
+                eprintln!("g0-shell install: unknown option or step `{a}`\nRun `g0-shell install --help` to see them.");
+                return 1;
+            }
         }
     }
     if unsafe { libc::geteuid() } == 0 {
