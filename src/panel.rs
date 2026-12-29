@@ -202,6 +202,8 @@ impl View {
 enum Slider {
     Volume,
     Brightness,
+    /// Luz nocturna (night.rs).
+    Night,
 }
 
 /// Contraseña que se está escribiendo para una red nueva.
@@ -266,7 +268,7 @@ pub struct Panel {
     /// Deslizador que se está arrastrando, su valor local y el último enviado.
     drag: Option<(Slider, u32)>,
     sent: Option<u32>,
-    tracks: (Track, Track),
+    tracks: (Track, Track, Track),
     /// Acción en curso ("net:<path>", "bt:<path>", "wifi-scan"...): su fila muestra "…".
     busy: Option<String>,
     password: Option<Password>,
@@ -281,7 +283,8 @@ pub struct Panel {
 
 impl Panel {
     fn new(place: Placement, view: View, cx: &mut Context<Self>) -> Self {
-        let tracks = (Rc::new(Cell::new(Bounds::default())), Rc::new(Cell::new(Bounds::default())));
+        let track = || Rc::new(Cell::new(Bounds::default()));
+        let tracks = (track(), track(), track());
         let mut panel = Panel {
             place,
             data: Data::default(),
@@ -520,7 +523,7 @@ impl Panel {
         );
     }
 
-    fn set_slider(&mut self, slider: Slider, pct: u32) {
+    fn set_slider(&mut self, slider: Slider, pct: u32, cx: &mut Context<Self>) {
         match slider {
             Slider::Volume => run(&format!("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ {pct}%")),
             Slider::Brightness => {
@@ -529,6 +532,7 @@ impl Panel {
                 run(&format!("brightnessctl -q set {pct}%"));
                 self.data.brightness = Some(pct);
             }
+            Slider::Night => crate::night::command(&pct.to_string(), cx),
         }
     }
 
@@ -537,6 +541,7 @@ impl Panel {
         let track = match slider {
             Slider::Volume => self.tracks.0.get(),
             Slider::Brightness => self.tracks.1.get(),
+            Slider::Night => self.tracks.2.get(),
         };
         if track.size.width <= px(0.) {
             return;
@@ -546,7 +551,7 @@ impl Panel {
         self.drag = Some((slider, pct));
         if self.sent != Some(pct) {
             self.sent = Some(pct);
-            self.set_slider(slider, pct);
+            self.set_slider(slider, pct, cx);
         }
         cx.notify();
     }
@@ -555,6 +560,7 @@ impl Panel {
         match slider {
             Slider::Volume => cx.global::<Shared>().vol.read(cx).pct.unwrap_or(0),
             Slider::Brightness => self.data.brightness.unwrap_or(0),
+            Slider::Night => crate::night::setting(cx).map_or(0, |s| s.level),
         }
     }
 
@@ -610,7 +616,7 @@ impl Panel {
                 let s = slider.unwrap_or(Slider::Volume);
                 let v = self.slider_value(s, cx);
                 let v = if key == "left" { v.saturating_sub(STEP) } else { (v + STEP).min(100) };
-                self.set_slider(s, v);
+                self.set_slider(s, v, cx);
             }
             "up" => self.step(0., -1.),
             "down" => self.step(0., 1.),
@@ -1194,6 +1200,13 @@ impl Panel {
             ))
             .when_some(bri_value, |c, b| {
                 c.child(self.slider(Slider::Brightness, "\u{F00DF}", b, false, t, cx))
+            })
+            .when_some(crate::night::setting(cx), |c, n| {
+                let level = match self.drag {
+                    Some((Slider::Night, v)) => v,
+                    _ => n.level,
+                };
+                c.child(self.slider(Slider::Night, "\u{F0594}", level, !n.on, t, cx))
             });
 
         // Estadísticas (siempre en la barra; su gráfica se abre desde allí).
@@ -1282,11 +1295,16 @@ impl Panel {
         let track = match kind {
             Slider::Volume => self.tracks.0.clone(),
             Slider::Brightness => self.tracks.1.clone(),
+            Slider::Night => self.tracks.2.clone(),
         };
         let frac = value.min(100) as f32 / 100.;
         let color = if muted { t.gray } else { t.accent };
-        // Volumen: el icono (y Enter sobre la barra) silencia.
-        let mute = (kind == Slider::Volume).then(|| act(|_, _| run("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle")));
+        // El icono (y Enter sobre la barra) silencia el volumen o cambia la luz nocturna.
+        let mute = match kind {
+            Slider::Volume => Some(act(|_, _| run("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"))),
+            Slider::Night => Some(act(|_, cx| crate::night::command("toggle", cx))),
+            Slider::Brightness => None,
+        };
         let bar = div()
             .id(("slider", kind as usize))
             .w_full()

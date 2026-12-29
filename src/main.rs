@@ -16,6 +16,7 @@ mod liquid;
 mod lock;
 mod modules;
 mod net;
+mod night;
 mod notify;
 mod pam;
 mod panel;
@@ -88,6 +89,11 @@ fn listen(cx: &mut App) {
                     if let Some(view) = panel::View::parse(words.next().unwrap_or("")) {
                         cx.update(|cx| popup::command_panel(view, cx));
                     }
+                }
+                // Luz nocturna (night.rs).
+                Some("nightlight") => {
+                    let arg = words.next().unwrap_or("").to_string();
+                    cx.update(|cx| night::command(&arg, cx));
                 }
                 // Selector de fondos (walls.rs).
                 Some("walls") => cx.update(walls::toggle),
@@ -180,6 +186,11 @@ fn main() {
             }
         }
     }
+    if args.first().is_some_and(|a| a == "nightlight") {
+        if let Some(code) = night::cli(&args[1..]) {
+            std::process::exit(code);
+        }
+    }
     if args != ["bar"] {
         send_command(&args);
     }
@@ -190,6 +201,7 @@ fn main() {
         theme::Theme::init(cx);
         wallpaper::init(cx);
         net::init(cx);
+        night::init(cx);
         notify::init(cx);
         listen(cx);
 

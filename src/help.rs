@@ -45,6 +45,12 @@ Keys:
         c("wallpaper", "<set <path>|random>", "Change the wallpaper", "\
   set <path>  Use this image
   random      Pick another one from ~/.config/hypr/walls"),
+        c("nightlight", "[on|off|toggle|status|<0-100>]", "Warm the screen colors to rest your eyes", "\
+  on, off, toggle  Switch it (toggle is the default)
+  <0-100>          Turn it on at this strength; 0 turns it off
+  status           Print the current setting
+
+It is remembered between sessions and does not show up in screenshots."),
         c("theme", "[command]", "Change or show the color theme", "\
 Commands:
   apply [wallpaper]  Generate the colors again (default)
