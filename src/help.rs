@@ -62,6 +62,9 @@ Commands:
     ]),
     ("Setup", &[
         c("install", "[--dry-run] [--yes] [step…]", "Set up this machine, or check what is missing", ""),
+        c("update", "", "Reinstall g0-shell from GitHub", "\
+Builds the latest version with cargo and puts it in ~/.local/bin; it takes a few minutes.
+Does nothing if there are no new commits. It does not restart the shell."),
         c("dot", "<sync|git command…>", "Manage the dotfiles with git", "\
 Runs git on ~/.g0-dotfiles, with your home as the work tree.
 

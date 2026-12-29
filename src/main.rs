@@ -27,6 +27,7 @@ mod splash;
 mod source;
 mod theme;
 mod themegen;
+mod update;
 mod wallpaper;
 mod walls;
 mod widgets;
@@ -140,6 +141,10 @@ fn main() {
     }
     if args.first().is_some_and(|a| a == "install") {
         std::process::exit(install::cli(&args[1..]));
+    }
+    // `g0-shell update`: reinstala el binario desde GitHub (update.rs).
+    if args.first().is_some_and(|a| a == "update") {
+        std::process::exit(update::cli(&args[1..]));
     }
     // `g0-shell lock [--demo]`: pantalla de bloqueo (greeter/ + lock.rs + pam.rs).
     if args.first().is_some_and(|a| a == "lock") {
