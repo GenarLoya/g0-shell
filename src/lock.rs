@@ -28,13 +28,13 @@ pub fn abort_on_panic() {
     }));
 }
 
-/// Un solo bloqueo a la vez: un segundo `gpui-shell lock` sale sin hacer nada (el
+/// Una sola instancia de `name` (el bloqueo, el servicio). En el bloqueo: un segundo `gpui-shell lock` sale sin hacer nada (el
 /// compositor rechazaría su bloqueo y se quedaría sin pantalla). El candado es un flock
-/// sobre $XDG_RUNTIME_DIR/gpui-shell-lock; se suelta solo al morir el proceso.
-pub fn single_instance() -> Option<std::fs::File> {
+/// sobre $XDG_RUNTIME_DIR/<name>; se suelta solo al morir el proceso.
+pub fn single_instance(name: &str) -> Option<std::fs::File> {
     use std::os::fd::AsRawFd;
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let file = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(dir.join("gpui-shell-lock")).ok()?;
+    let file = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(dir.join(name)).ok()?;
     let ok = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
     ok.then_some(file)
 }

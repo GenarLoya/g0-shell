@@ -1,6 +1,7 @@
-//! gpui-shell — barra superior en GPUI (reemplazo de ironbar).
+//! gpui-shell — la shell del escritorio, en GPUI.
 //!
-//! Superficie layer-shell anclada arriba de borde a borde, con namespace "gpui-shell"
+//! Sin argumentos es el servicio que levanta y vigila todo (service.rs). `gpui-shell bar`
+//! es la barra superior: superficie layer-shell anclada arriba de borde a borde, con namespace "gpui-shell"
 //! (Hyprland le aplica blur: ~/.config/hypr/modules/gpui-shell.lua).
 
 mod bar;
@@ -16,6 +17,7 @@ mod notify;
 mod pam;
 mod panel;
 mod popup;
+mod service;
 mod shared;
 mod splash;
 mod source;
@@ -127,7 +129,12 @@ fn main() {
     if args.first().is_some_and(|a| a == "greeter") {
         std::process::exit(greeter::run(&args[1..]));
     }
-    if !args.is_empty() {
+    // `gpui-shell`: el servicio, que levanta y vigila todo, barra incluida (service.rs).
+    if args.is_empty() {
+        std::process::exit(service::run());
+    }
+    // `gpui-shell bar`: la barra, sola. El resto son órdenes para la que está en marcha.
+    if args != ["bar"] {
         send_command(&args);
     }
     // Nombres de mes/día del reloj según LC_TIME del entorno.

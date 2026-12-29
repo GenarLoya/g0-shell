@@ -120,11 +120,13 @@ Si falla por una librería del sistema que falta, identifica el paquete y pídes
 hyprctl reload
 ```
 
-Si no hay sesión gráfica, no hace falta: `~/.config/hypr/modules/autostart.lua` lanza el
-splash, la barra, `awww-daemon` y `elephant` al iniciar Hyprland. Dile al usuario que, al
+Si no hay sesión gráfica, no hace falta: `~/.config/hypr/modules/autostart.lua` lanza
+`gpui-shell` al iniciar Hyprland, y este servicio levanta y vigila el splash, la barra,
+`awww-daemon` y `elephant`. Dile al usuario que, al
 entrar, ejecute `gpui-shell theme apply` una vez.
 
-`restart-bar.sh` hace `pkill -x gpui-shell`, así que también cierra el lanzador o los menús
+`restart-bar.sh` hace `pkill -x gpui-shell` y relanza el servicio, que adopta `awww-daemon` y
+`elephant` si ya corren. También cierra el lanzador o los menús
 que estén abiertos.
 
 ## 6. Configuración del sistema (necesita sudo; dásela al usuario, opcional)

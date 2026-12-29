@@ -1200,7 +1200,7 @@ impl Render for LockBackdrop {
 pub fn run_lock(args: &[String]) -> i32 {
     let demo = args.iter().any(|a| a == "--demo");
     crate::lock::abort_on_panic();
-    let Some(_guard) = crate::lock::single_instance() else {
+    let Some(_guard) = crate::lock::single_instance("gpui-shell-lock") else {
         eprintln!("gpui-shell lock: ya hay un bloqueo en marcha");
         return 0;
     };
