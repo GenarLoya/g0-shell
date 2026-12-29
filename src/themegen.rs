@@ -379,13 +379,6 @@ pub fn save_mode(mode: Mode) {
     }
 }
 
-pub fn current_wallpaper() -> Option<PathBuf> {
-    let out = Command::new("awww").arg("query").output().ok()?;
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .find_map(|l| l.split_once("image: ").map(|(_, p)| PathBuf::from(p.trim())))
-}
-
 /// Paleta de un fondo, con caché por nombre, tamaño y fecha. Lee también la caché de
 /// theme.py (v5: mismas claves), para que los fondos de siempre no cambien de color.
 pub fn palette(wall: &Path) -> Option<Palette> {
@@ -420,7 +413,7 @@ fn palette_for(mode: Mode, wall: Option<&Path>) -> Option<Palette> {
     if mode != Mode::Auto {
         return None; // Aura: los valores por defecto de cada config
     }
-    let wall = wall.map(Path::to_path_buf).or_else(current_wallpaper)?;
+    let wall = wall.map(Path::to_path_buf).or_else(crate::wallpaper::current)?;
     wall.is_file().then(|| palette(&wall)).flatten()
 }
 

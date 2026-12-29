@@ -1,6 +1,6 @@
 //! Selector de fondos "cuarto oscuro" (`gpui-shell walls`, Mod+Shift+W).
 //!
-//! Capa a pantalla completa bajo la barra: el fondo seleccionado la llena (tapa las
+//! Capa a pantalla completa bajo la barra (detrás de ella, `BarStrip`): el fondo seleccionado la llena (tapa las
 //! ventanas), así que lo que se ve es el escritorio tal como va a quedar. Abajo, un
 //! carrete infinito de miniaturas con efecto lupa (crecen al acercarse al centro) que se
 //! mueve con un muelle. Con el tema en modo "auto" la barra real se recolorea en vivo con
@@ -11,14 +11,14 @@
 //! T              tema: Aura <-> según el fondo (se guarda al poner el fondo)
 //! Espacio        ocultar/mostrar la interfaz      Esc / clic derecho   cerrar
 //!
-//! Esc no deja rastro: la vista previa vive en esta capa, el fondo real (awww) solo
+//! Esc no deja rastro: la vista previa vive en esta capa, el fondo real (wallpaper.rs) solo
 //! cambia con Enter, con un círculo `grow` que nace donde está la miniatura.
 
 use crate::{
     bar::FONT,
     theme::Theme,
     themegen::{self, Mode},
-    widgets::run,
+    wallpaper,
 };
 use gpui::{
     App, AppContext, Bounds, Context, FocusHandle, FontWeight, Global, Hsla, IntoElement,
@@ -31,7 +31,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-const SCRIPT: &str = "~/.config/scripts/wallpaper.sh";
+/// Miniaturas del carrete, en píxeles.
+const ICON: (u32, u32) = (320, 180);
 
 // Carrete: tamaño base de una miniatura, cuánto crece la central y separación.
 const CARD_W: f32 = 128.;
@@ -87,6 +88,9 @@ pub struct Walls {
     mode_at_open: Mode,
     theme_at_open: Theme,
     scroll: f32,
+    /// Alto de esta capa y de la pantalla entera (lo mide `BarStrip`).
+    view_h: f32,
+    screen_h: f32,
 }
 
 #[derive(Default)]
@@ -155,36 +159,78 @@ fn describe(path: &std::path::Path) -> (SharedString, SharedString) {
     (words.join(" ").into(), meta.into())
 }
 
-/// Lee los fondos (y sus miniaturas) de wallpaper.sh, ordenados por nombre.
-fn read_walls() -> Vec<Wall> {
-    let out = std::process::Command::new("sh")
-        .args(["-c", &format!("{SCRIPT} list")])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-        .unwrap_or_default();
-    let mut walls: Vec<Wall> = out
-        .lines()
-        .filter_map(|line| {
-            let f: Vec<&str> = line.split('\t').collect();
-            let path = PathBuf::from(f.first().filter(|s| !s.is_empty())?);
-            let pick = |i: usize| f.get(i).filter(|s| !s.is_empty()).map(PathBuf::from);
-            let screen = pick(3).unwrap_or_else(|| path.clone());
-            let icon = pick(1).unwrap_or_else(|| screen.clone());
-            let (name, meta) = describe(&path);
-            Some(Wall { icon, screen, name, meta, current: f.get(2) == Some(&"1"), theme: None, path })
-        })
-        .collect();
+/// Los fondos con sus copias reducidas (los originales son de 5K+ y tardan en cargarse).
+/// Solo la primera vez hay que generarlas: se reparten entre unos pocos hilos.
+fn read_walls(screen: (u32, u32)) -> Vec<Wall> {
+    let paths = wallpaper::list();
+    let current = wallpaper::current();
+    let load = |path: &PathBuf| {
+        let copy = wallpaper::fitted(path, screen, "png").unwrap_or_else(|| path.clone());
+        let icon = wallpaper::fitted(path, ICON, "jpg").unwrap_or_else(|| copy.clone());
+        let (name, meta) = describe(path);
+        Wall { icon, screen: copy, name, meta, current: current.as_ref() == Some(path), theme: None, path: path.clone() }
+    };
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut walls: Vec<Wall> = std::thread::scope(|s| {
+        let work = || {
+            let mut out = Vec::new();
+            while let Some(path) = paths.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                out.push(load(path));
+            }
+            out
+        };
+        let threads: Vec<_> = (0..4).map(|_| s.spawn(work)).collect();
+        threads.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect()
+    });
     walls.sort_by(|a, b| a.path.cmp(&b.path));
     walls
 }
 
 impl Walls {
+    /// Alto de la franja de la barra: lo que le falta a esta capa para llenar la pantalla.
+    fn bar_strip(&self) -> f32 {
+        if self.screen_h > 0. && self.view_h > 0. { (self.screen_h - self.view_h).max(0.) } else { 0. }
+    }
+
+    /// Opacidad de todo el selector al abrir y cerrar.
+    fn alpha(&self) -> f32 {
+        let open = (ms(self.opened) / OPEN_MS).min(1.);
+        let close = self.closing.map_or(0., |t| (ms(t) / CLOSE_MS).min(1.));
+        ease_out_cubic(open) * (1. - ease_out_cubic(close))
+    }
+
+    /// Vista previa a tamaño de pantalla (w×h), con su borde superior en `top`: el fondo
+    /// anterior debajo y el nuevo encima, que aparece con un fundido y se asienta (zoom de
+    /// 4% a 0).
+    fn preview(&self, w: f32, h: f32, top: f32) -> Vec<gpui::AnyElement> {
+        let fade = ease_out_cubic((ms(self.changed) / FADE_MS).min(1.));
+        let settle = ease_out_cubic((ms(self.changed) / SETTLE_MS).min(1.));
+        let layer = |path: PathBuf, inset: f32, opacity: f32| {
+            let side = inset * w / h.max(1.);
+            img(path)
+                .absolute()
+                .top(px(top - inset))
+                .left(px(-side))
+                .w(px(w + 2. * side))
+                .h(px(h + 2. * inset))
+                .object_fit(ObjectFit::Cover)
+                .opacity(opacity)
+                .with_loading(|| div().into_any_element())
+                .into_any_element()
+        };
+        let wall = |i: Option<usize>| i.and_then(|i| self.walls.get(i)).map(|w| w.screen.clone());
+        let prev = wall(self.prev).map(|p| layer(p, 0., 1.));
+        let shown = wall(self.shown).map(|p| layer(p, h * 0.04 * (1. - settle), fade));
+        prev.into_iter().chain(shown).collect()
+    }
+
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         // Datos en segundo plano: primero la lista (rápida), luego las paletas.
+        let screen = wallpaper::screen_size(cx);
         cx.spawn(async move |this, cx| {
-            let walls = cx.background_executor().spawn(async { read_walls() }).await;
+            let walls = cx.background_executor().spawn(async move { read_walls(screen) }).await;
             let paths: Vec<PathBuf> = walls.iter().map(|w| w.path.clone()).collect();
             let start = walls.iter().position(|w| w.current).unwrap_or(0);
             if this
@@ -253,6 +299,8 @@ impl Walls {
             mode_at_open: mode,
             theme_at_open: cx.global::<Theme>().clone(),
             scroll: 0.,
+            view_h: 0.,
+            screen_h: 0.,
         }
     }
 
@@ -318,17 +366,15 @@ impl Walls {
         cx.notify();
     }
 
-    /// Pone el fondo seleccionado y cierra. `viewport`: para situar el círculo de awww.
-    fn apply(&mut self, window: &Window, cx: &mut Context<Self>) {
+    /// Pone el fondo seleccionado y cierra.
+    fn apply(&mut self, cx: &mut Context<Self>) {
         let Some(i) = self.selected().filter(|_| self.closing.is_none()) else { return };
-        let path = self.walls[i].path.to_string_lossy().replace('\'', r"'\''");
+        let path = self.walls[i].path.clone();
         if self.mode != self.mode_at_open {
             themegen::save_mode(self.mode);
         }
-        // El círculo nace en la miniatura central (awww: píxeles desde abajo a la izquierda).
-        let vw = f32::from(window.viewport_size().width);
-        let (x, y) = ((vw / 2.).round() as i32, (STRIP_BOTTOM + STRIP_H / 2.).round() as i32);
-        run(&format!("{SCRIPT} set '{path}' {x},{y}"));
+        // El círculo nace en la miniatura central.
+        cx.defer(move |cx| wallpaper::set(path, Some(STRIP_BOTTOM + STRIP_H / 2.), cx));
         self.close(true, cx);
     }
 
@@ -348,13 +394,13 @@ impl Walls {
         cx.notify();
     }
 
-    fn on_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
         match ev.keystroke.key.as_str() {
             "left" | "h" | "up" | "k" => self.step(-1, cx),
             "right" | "l" | "down" | "j" | "tab" => self.step(1, cx),
             "pageup" => self.step(-5, cx),
             "pagedown" => self.step(5, cx),
-            "enter" => self.apply(window, cx),
+            "enter" => self.apply(cx),
             "r" => self.shuffle(cx),
             "t" => self.toggle_mode(cx),
             "space" => {
@@ -395,8 +441,8 @@ impl Walls {
         }
     }
 
-    /// Avanza las animaciones. Devuelve (apertura 0..1, cierre 0..1).
-    fn animate(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (f32, f32) {
+    /// Avanza las animaciones. Devuelve cuánto lleva el cierre (0..1).
+    fn animate(&mut self, window: &mut Window, cx: &mut Context<Self>) -> f32 {
         let now = Instant::now();
         let dt = self.last_frame.map_or(0., |t| (now - t).as_secs_f32()).min(1. / 30.);
         self.last_frame = Some(now);
@@ -449,7 +495,7 @@ impl Walls {
         if busy {
             window.request_animation_frame();
         }
-        (open, close)
+        close
     }
 
     fn card(&self, j: i64, vw: f32, cy: f32, rise: f32, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -503,10 +549,10 @@ impl Walls {
             .child(div().size(px(5.)).rounded_full().bg(dot))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _, window, cx| {
+                cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     if selected {
-                        this.apply(window, cx);
+                        this.apply(cx);
                     } else {
                         this.spinning = false;
                         this.target = j as f32;
@@ -535,7 +581,7 @@ fn keycap(label: &'static str, fg: Hsla) -> impl IntoElement {
 
 impl Render for Walls {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (open, close) = self.animate(window, cx);
+        let close = self.animate(window, cx);
         if close >= 1. {
             cx.defer(|cx| cx.set_global(Open(None)));
             window.on_next_frame(|window, _| window.remove_window());
@@ -544,7 +590,7 @@ impl Render for Walls {
         let t = cx.global::<Theme>().clone();
         let vp = window.viewport_size();
         let (vw, vh) = (f32::from(vp.width), f32::from(vp.height));
-        let alpha = ease_out_cubic(open) * (1. - ease_out_cubic(close));
+        let alpha = self.alpha();
         let chrome = self.chrome_k;
         // El carrete sube al abrir (con rebote) y baja al cerrar.
         let rise = (1. - ease_out_back((ms(self.opened) / 560.).min(1.))) * 90. + ease_out_cubic(close) * 70.
@@ -562,31 +608,15 @@ impl Render for Walls {
             .font_family(FONT)
             .text_color(white)
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.on_key(ev, window, cx)))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.on_key(ev, cx)))
             .on_scroll(cx.listener(|this, ev: &ScrollEvent, _, cx| this.on_scroll(ev, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(|this, _, _, cx| this.close(false, cx)));
 
-        // Vista previa: el anterior debajo y el nuevo encima, que aparece con un fundido y
-        // se asienta (zoom de 4% a 0).
-        let fade = ease_out_cubic((ms(self.changed) / FADE_MS).min(1.));
-        let settle = ease_out_cubic((ms(self.changed) / SETTLE_MS).min(1.));
-        let layer = |path: PathBuf, inset: f32, opacity: f32| {
-            img(path)
-                .absolute()
-                .top(px(-inset))
-                .left(px(-inset * vw / vh.max(1.)))
-                .w(px(vw + 2. * inset * vw / vh.max(1.)))
-                .h(px(vh + 2. * inset))
-                .object_fit(ObjectFit::Cover)
-                .opacity(opacity)
-                .with_loading(|| div().into_any_element())
-        };
-        if let Some(p) = self.prev.and_then(|i| self.walls.get(i)) {
-            root = root.child(layer(p.screen.clone(), 0., 1.));
-        }
-        if let Some(w) = self.shown.and_then(|i| self.walls.get(i)) {
-            root = root.child(layer(w.screen.clone(), vh * 0.04 * (1. - settle), fade));
-        }
+        // La imagen ocupa la pantalla entera, como el fondo real; esta capa empieza bajo la
+        // barra y la franja de detrás la pinta `BarStrip`.
+        self.view_h = vh;
+        let bar = self.bar_strip();
+        root = root.children(self.preview(vw, vh + bar, -bar));
         // Precarga de las vecinas (invisibles), para que el fundido no espere al disco.
         if let Some(i) = self.selected() {
             let n = self.walls.len() as i64;
@@ -739,6 +769,74 @@ impl Render for Walls {
     }
 }
 
+/// La parte de la vista previa que queda detrás de la barra. El selector va por encima de
+/// las ventanas pero empieza bajo la barra; esta capa va por debajo de ella, llena la
+/// pantalla y solo pinta esa franja.
+struct BarStrip {
+    walls: gpui::WeakEntity<Walls>,
+}
+
+impl Render for BarStrip {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let vp = window.viewport_size();
+        let (w, h) = (f32::from(vp.width), f32::from(vp.height));
+        let Some(walls) = self.walls.upgrade() else { return div() };
+        if walls.read(cx).screen_h != h {
+            cx.defer(move |cx| {
+                walls.update(cx, |w, cx| {
+                    w.screen_h = h;
+                    cx.notify();
+                })
+            });
+            return div();
+        }
+        let walls = walls.read(cx);
+        div()
+            .relative()
+            .w_full()
+            .h(px(walls.bar_strip()))
+            .overflow_hidden()
+            .bg(gpui::black())
+            .opacity(walls.alpha())
+            .children(walls.preview(w, h, 0.))
+    }
+}
+
+fn open_bar_strip(picker: WindowHandle<Walls>, cx: &mut App) {
+    let Ok((walls, display)) = picker.update(cx, |_, window, cx| (cx.entity(), window.display(cx).map(|d| d.id()))) else {
+        return;
+    };
+    cx.open_window(
+        WindowOptions {
+            titlebar: None,
+            window_bounds: Some(WindowBounds::Windowed(Bounds { origin: point(px(0.), px(0.)), size: size(px(0.), px(0.)) })),
+            app_id: Some("gpui-shell".to_string()),
+            window_background: WindowBackgroundAppearance::Transparent,
+            focus: false,
+            display_id: display,
+            kind: WindowKind::LayerShell(LayerShellOptions {
+                namespace: "gpui-shell-walls".to_string(),
+                layer: Layer::Bottom,
+                anchor: Anchor::TOP | Anchor::RIGHT | Anchor::BOTTOM | Anchor::LEFT,
+                exclusive_zone: Some(px(-1.)),
+                keyboard_interactivity: KeyboardInteractivity::None,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        move |window, cx| {
+            window.set_input_region(Some(&[]));
+            cx.new(|cx| {
+                // Se anima al compás del selector y se cierra con él.
+                cx.observe(&walls, |_, _, cx| cx.notify()).detach();
+                cx.observe_release_in(&walls, window, |_, _, window, _| window.remove_window()).detach();
+                BarStrip { walls: walls.downgrade() }
+            })
+        },
+    )
+    .detach();
+}
+
 /// Abre el selector, o lo cierra si ya está abierto.
 pub fn toggle(cx: &mut App) {
     if let Some(h) = cx.try_global::<Open>().and_then(|o| o.0) {
@@ -772,7 +870,10 @@ pub fn toggle(cx: &mut App) {
     );
     cx.spawn(async move |cx| {
         if let Ok(h) = task.await {
-            cx.update(|cx| cx.set_global(Open(Some(h))));
+            cx.update(|cx| {
+                cx.set_global(Open(Some(h)));
+                open_bar_strip(h, cx);
+            });
         }
     })
     .detach();

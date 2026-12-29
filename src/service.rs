@@ -1,11 +1,10 @@
 //! `gpui-shell` sin argumentos: el servicio de la shell.
 //!
-//! Levanta y vigila todo lo que la sesión necesita: el splash, awww-daemon (fondo),
-//! elephant (motor del launcher) y la barra (`gpui-shell bar`). Lo que muere se relanza con
+//! Levanta y vigila todo lo que la sesión necesita: el splash, elephant (motor
+//! del launcher) y la barra (`gpui-shell bar`, que también dibuja el fondo). Lo que muere se relanza con
 //! una espera creciente. Es un proceso ligero: sin GPUI ni hilos.
 //!
-//! - awww-daemon y elephant sobreviven al servicio, y si ya corren en esta sesión se
-//!   adoptan: reiniciar la shell no quita el fondo.
+//! - elephant sobrevive al servicio, y si ya corre en esta sesión se adopta.
 //! - La barra y el splash mueren con el servicio (PR_SET_PDEATHSIG).
 //! - Una conexión a Wayland sin usar avisa del fin de la sesión: se cierra todo y se sale.
 
@@ -228,11 +227,10 @@ pub fn run() -> i32 {
     };
 
     let mut units = Vec::new();
-    // Splash solo en frío: al reiniciar la shell a media sesión el fondo ya está.
-    if find_running("awww-daemon").is_none() {
+    // Splash solo en frío: al reiniciar la shell a media sesión elephant ya está.
+    if find_running("elephant").is_none() {
         units.push(Unit::new("splash", &exe, &["splash"], Kind::Once));
     }
-    units.push(Unit::new("awww-daemon", "awww-daemon", &[], Kind::Daemon));
     units.push(Unit::new("elephant", "elephant", &[], Kind::Daemon));
     // Modo oscuro para apps GTK/libadwaita.
     const DARK: &[&str] = &["set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"];

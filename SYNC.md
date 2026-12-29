@@ -40,7 +40,7 @@ Para el usuario, en fish, el atajo persistente es:
 
 ```bash
 test -d ~/.dotfiles && echo existe || echo no-existe
-pacman -Qq hyprland kitty awww rustup 2>&1
+pacman -Qq hyprland kitty rustup 2>&1
 ```
 
 ## 2a. Si `~/.dotfiles` ya existe
@@ -87,7 +87,7 @@ Los dotfiles no instalan paquetes. Comprueba con `pacman -Qq <paquete>` qué fal
 al usuario un único `sudo pacman -S --needed ...` con lo que falte. Los paquetes de AUR se
 instalan con su helper (`paru`/`yay`, si tiene alguno).
 
-- **Repos oficiales:** `hyprland` `kitty` `awww` `rustup` `pipewire-pulse` `wireplumber`
+- **Repos oficiales:** `hyprland` `kitty` `rustup` `pipewire-pulse` `wireplumber`
   `libnotify` `brightnessctl` `playerctl` `iwd` `grim` `slurp` `wl-clipboard`
   `libxkbcommon` `vulkan-icd-loader`
 - **AUR:** `elephant-bin` y sus proveedores (`elephant-calc-bin`, `elephant-clipboard-bin`,
@@ -121,12 +121,12 @@ hyprctl reload
 ```
 
 Si no hay sesión gráfica, no hace falta: `~/.config/hypr/modules/autostart.lua` lanza
-`gpui-shell` al iniciar Hyprland, y este servicio levanta y vigila el splash, la barra,
-`awww-daemon` y `elephant`. Dile al usuario que, al
+`gpui-shell` al iniciar Hyprland, y este servicio levanta y vigila el splash, la barra
+(que también dibuja el fondo de pantalla) y `elephant`. Dile al usuario que, al
 entrar, ejecute `gpui-shell theme apply` una vez.
 
-`restart-bar.sh` hace `pkill -x gpui-shell` y relanza el servicio, que adopta `awww-daemon` y
-`elephant` si ya corren. También cierra el lanzador o los menús
+`restart-bar.sh` hace `pkill -x gpui-shell` y relanza el servicio, que adopta `elephant`
+si ya corre. También cierra el lanzador o los menús
 que estén abiertos.
 
 ## 6. Configuración del sistema (necesita sudo; dásela al usuario, opcional)

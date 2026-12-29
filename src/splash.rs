@@ -4,7 +4,7 @@
 //! todo (barra incluida), con el fondo desenfocado y oscurecido del greeter
 //! (/var/lib/gpui-greeter, o el color del tema si no existe) y tres puntos que laten.
 //! Entra desde negro (el fondo de Hyprland mientras arranca), espera a que el escritorio
-//! esté listo (awww con su fondo y la barra en pantalla) y se desvanece sobre él.
+//! esté listo (el fondo y la barra en pantalla) y se desvanece sobre él.
 
 use crate::theme::Theme;
 use gpui::{
@@ -28,21 +28,15 @@ const MIN: Duration = Duration::from_millis(900);
 const MAX: Duration = Duration::from_secs(10);
 const SETTLE_MS: u64 = 350;
 
-/// ¿Está el escritorio listo? El fondo puesto (awww) y la barra en pantalla.
+/// ¿Está el escritorio listo? Las capas del fondo y de la barra, en pantalla.
 fn desktop_ready() -> bool {
-    let run = |cmd: &str, args: &[&str]| {
-        std::process::Command::new(cmd)
-            .args(args)
-            .stderr(std::process::Stdio::null())
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-            .unwrap_or_default()
-    };
-    let wallpaper = run("awww", &["query"]).contains("image:");
-    let bar = run("hyprctl", &["layers", "-j"]).contains("\"namespace\": \"gpui-shell\"");
-    wallpaper && bar
+    let layers = std::process::Command::new("hyprctl")
+        .args(["layers", "-j"])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    ["gpui-shell", crate::wallpaper::NAMESPACE].iter().all(|n| layers.contains(&format!("\"namespace\": \"{n}\"")))
 }
 
 struct Splash {
@@ -119,15 +113,15 @@ pub fn run() -> i32 {
         .and_then(|p| crate::greeter::backend::render_image(&p));
     let ready = Arc::new(AtomicBool::new(false));
     {
-        // Sondeo en otro hilo: hyprctl y awww tardan unos milisegundos.
+        // Sondeo en otro hilo: hyprctl tarda unos milisegundos.
         let ready = ready.clone();
         std::thread::spawn(move || {
             let start = Instant::now();
             while !desktop_ready() && start.elapsed() < MAX {
                 std::thread::sleep(Duration::from_millis(150));
             }
-            // Un respiro: que la barra pinte su primer fotograma y awww termine de poner
-            // el fondo antes de destapar.
+            // Un respiro: que la barra pinte su primer fotograma y el fondo termine de
+            // cargarse antes de destapar.
             std::thread::sleep(Duration::from_millis(SETTLE_MS));
             ready.store(true, Ordering::Relaxed);
         });

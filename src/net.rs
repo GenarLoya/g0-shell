@@ -9,7 +9,7 @@
 //! Las acciones (`run`) se ejecutan en un hilo de fondo y notifican el resultado con
 //! notify-send. Excepciones que siguen en herramientas externas: la contraseña de una
 //! red nueva (iwctl, que hace de agente de iwd), el emparejado Bluetooth (bluetoothctl,
-//! que hace de agente de BlueZ) y el ethernet (~/.config/scripts/ethernet.sh).
+//! que hace de agente de BlueZ) y el ethernet (networkctl).
 
 use gpui::{App, AppContext, Entity, Global, SharedString};
 use std::{
@@ -314,23 +314,59 @@ fn capitalize(s: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
-fn script(name: &str) -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-        .join(".config/scripts")
-        .join(name)
+/// Interfaces ethernet que gestiona systemd-networkd (sin veth ni bridges de docker), de
+/// la salida de `networkctl list`: (nombre, estado operativo).
+fn parse_links(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            let [_, name, "ether", state, setup] = f[..] else { return None };
+            (setup != "unmanaged" && !name.starts_with("veth")).then(|| (name.to_string(), state.to_string()))
+        })
+        .collect()
 }
 
+fn ethernet_links() -> Vec<(String, String)> {
+    let out = Command::new("networkctl").args(["list", "--no-legend", "--no-pager"]).output();
+    out.map(|o| parse_links(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default()
+}
+
+/// Encendido = alguna interfaz no está apagada.
+fn ethernet_on(links: &[(String, String)]) -> bool {
+    links.iter().any(|(_, state)| state != "off")
+}
+
+/// (texto, encendido). None sin interfaces ethernet gestionadas: no se muestra la fila.
 fn read_ethernet() -> Option<(SharedString, bool)> {
-    let out = Command::new(script("ethernet.sh")).arg("status").output().ok()?;
-    let line = String::from_utf8_lossy(&out.stdout).lines().next()?.to_string();
-    let (state, on) = line.split_once('\t')?;
-    // Sin interfaces ethernet gestionadas no se muestra la fila.
-    let has_links = Command::new("networkctl")
-        .args(["list", "--no-legend", "--no-pager"])
-        .output()
-        .ok()
-        .is_some_and(|o| String::from_utf8_lossy(&o.stdout).lines().any(|l| l.split_whitespace().nth(2) == Some("ether")));
-    has_links.then(|| (state.to_string().into(), on.trim() == "1"))
+    let links = ethernet_links();
+    if links.is_empty() {
+        return None;
+    }
+    if !ethernet_on(&links) {
+        return Some(("Off".into(), false));
+    }
+    let up: Vec<&str> = links.iter().filter(|(_, s)| s == "routable").map(|(n, _)| n.as_str()).collect();
+    Some((if up.is_empty() { "No cable".into() } else { up.join(", ").into() }, true))
+}
+
+/// Apaga o enciende todas. Requiere permiso de polkit para
+/// org.freedesktop.network1.manage-links (~/.config/scripts/50-networkd-wheel.rules).
+fn toggle_ethernet() -> bool {
+    let links = ethernet_links();
+    if links.is_empty() {
+        return false;
+    }
+    let (action, title) = if ethernet_on(&links) { ("down", "Ethernet off") } else { ("up", "Ethernet on") };
+    let error = match Command::new("networkctl").arg(action).args(links.iter().map(|(n, _)| n)).output() {
+        Ok(o) if o.status.success() => None,
+        Ok(o) => Some(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+        Err(e) => Some(e.to_string()),
+    };
+    match &error {
+        None => notify("Ethernet", title, "", true),
+        Some(e) => notify("Ethernet", "Ethernet: error", e, false),
+    }
+    error.is_none()
 }
 
 // ---------------------------------------------------------------- Acciones
@@ -355,6 +391,7 @@ fn notify(app: &str, title: &str, body: &str, ok: bool) {
     let icon = match (app, ok) {
         (_, false) => "dialog-error",
         ("Bluetooth", _) => "bluetooth",
+        ("Ethernet", _) => "network-wired",
         _ => "network-wireless",
     };
     let _ = Command::new("notify-send")
@@ -476,9 +513,7 @@ fn run_on(conn: &Connection, action: Action) -> bool {
             }
             r.is_ok()
         }
-        Action::EthernetToggle => {
-            Command::new(script("ethernet.sh")).arg("toggle").status().is_ok_and(|s| s.success())
-        }
+        Action::EthernetToggle => toggle_ethernet(),
         Action::BtToggle => {
             let objs = managed_objects(conn, BLUEZ);
             let Some((path, ad)) = objs
@@ -561,5 +596,21 @@ fn run_on(conn: &Connection, action: Action) -> bool {
             }
             r.is_ok()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_managed_ethernet() {
+        let links = parse_links(
+            "  1 lo loopback carrier unmanaged\n  2 enp0s31f6 ether routable configured\n  3 enp0s20 ether off configured\n  5 wlan0 wlan routable configured\n 10 veth211 ether enslaved unmanaged\n",
+        );
+        let names: Vec<&str> = links.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["enp0s31f6", "enp0s20"]);
+        assert!(ethernet_on(&links));
+        assert!(!ethernet_on(&links[1..]));
     }
 }

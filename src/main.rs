@@ -23,6 +23,7 @@ mod splash;
 mod source;
 mod theme;
 mod themegen;
+mod wallpaper;
 mod walls;
 mod widgets;
 
@@ -85,6 +86,11 @@ fn listen(cx: &mut App) {
                 }
                 // Selector de fondos (walls.rs).
                 Some("walls") => cx.update(walls::toggle),
+                // Fondo de pantalla (wallpaper.rs): la ruta puede llevar espacios.
+                Some("wallpaper") => {
+                    let args = line["wallpaper".len()..].trim().to_string();
+                    cx.update(|cx| wallpaper::command(&args, cx));
+                }
                 // Prueba del launcher sin tomar el teclado (se cierra sola).
                 Some("launcher-peek") => {
                     let mode = words.next().map(str::to_string);
@@ -134,6 +140,15 @@ fn main() {
         std::process::exit(service::run());
     }
     // `gpui-shell bar`: la barra, sola. El resto son órdenes para la que está en marcha.
+    if args.first().is_some_and(|a| a == "wallpaper") {
+        match wallpaper::cli_args(&args) {
+            Ok(args) => send_command(&args),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+    }
     if args != ["bar"] {
         send_command(&args);
     }
@@ -142,6 +157,7 @@ fn main() {
 
     application().run(|cx: &mut App| {
         theme::Theme::init(cx);
+        wallpaper::init(cx);
         net::init(cx);
         notify::init(cx);
         listen(cx);

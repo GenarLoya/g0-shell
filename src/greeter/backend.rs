@@ -268,7 +268,7 @@ pub fn theme_file(backend: &Backend) -> PathBuf {
     }
 }
 
-/// El fondo: en greetd, /var/lib/gpui-greeter/wallpaper.*; en prueba, el que muestra awww.
+/// El fondo: en greetd, /var/lib/gpui-greeter/wallpaper.*; si no, el del usuario (wallpaper.rs).
 pub fn wallpaper(backend: &Backend) -> Option<PathBuf> {
     match backend {
         Backend::Greetd(_) => std::fs::read_dir(SHARED_DIR)
@@ -277,14 +277,11 @@ pub fn wallpaper(backend: &Backend) -> Option<PathBuf> {
             .map(|e| e.path())
             .find(|p| p.file_stem().is_some_and(|s| s == "wallpaper")),
         Backend::Demo | Backend::Lock { .. } => {
-            // Para pruebas (p. ej. en un Hyprland anidado, donde awww no responde).
+            // Para pruebas (p. ej. en un Hyprland anidado).
             if let Some(p) = std::env::var_os("GPUI_SHELL_WALLPAPER") {
                 return Some(PathBuf::from(p));
             }
-            let out = std::process::Command::new("awww").arg("query").output().ok()?;
-            let text = String::from_utf8_lossy(&out.stdout);
-            let path = text.lines().next()?.split("image: ").nth(1)?.trim();
-            Some(PathBuf::from(path))
+            crate::wallpaper::current()
         }
     }
 }
