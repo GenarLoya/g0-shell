@@ -13,7 +13,7 @@ use crate::{
         bluetooth::Bluetooth,
         clock::Clock,
         stats::Stats,
-        system::{Battery, Cpu, Memory, Network},
+        system::{Battery, Cpu, Disk, Memory, Network},
         tray::Tray,
         visualizer::Visualizer,
         workspaces::Workspaces,
@@ -266,6 +266,7 @@ impl Bar {
         let shared = Shared {
             cpu: cx.new(Cpu::new),
             mem: cx.new(Memory::new),
+            disk: cx.new(Disk::new),
             bat: cx.new(Battery::new),
             vol: cx.new(Volume::new),
             net: cx.new(Network::new),

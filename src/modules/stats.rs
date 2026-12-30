@@ -1,11 +1,12 @@
-//! Estadísticas de la barra: CPU, memoria y GPU (si la hay), siempre a la vista.
+//! Estadísticas de la barra: CPU, memoria, GPU (si la hay) y disco, siempre a la vista.
 //!
 //! Clic: tarjeta con la gráfica de los últimos minutos, una línea por estadística (con
 //! el área de debajo sombreada) y la leyenda con los valores actuales. La historia se
 //! muestrea aquí cada `EVERY`, aunque la gráfica esté cerrada, para tenerla al abrirla.
+//! El disco apenas cambia en minutos: va fuera de la gráfica, en una barra propia debajo.
 
 use crate::{
-    modules::system::{Cpu, Memory},
+    modules::system::{Cpu, Disk, DiskUsage, Memory},
     popup::{self, Content, Rect},
     shared::Shared,
     source::{level, poll},
@@ -23,6 +24,8 @@ const SAMPLES: usize = 90;
 /// Tamaño de la gráfica.
 const GRAPH_W: f32 = 300.;
 const GRAPH_H: f32 = 110.;
+/// Grosor de la barra del disco.
+const DISK_H: f32 = 8.;
 const GPU_ICON: &str = "\u{F08AE}";
 
 /// Uso de la GPU (amdgpu: gpu_busy_percent en sysfs; otras no lo exponen así).
@@ -48,6 +51,7 @@ struct Sample {
 pub struct Stats {
     cpu: Entity<Cpu>,
     mem: Entity<Memory>,
+    disk: Entity<Disk>,
     /// `None` si no hay GPU legible.
     gpu: Option<u32>,
     has_gpu: bool,
@@ -59,7 +63,7 @@ pub struct Stats {
 impl Stats {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let s = cx.global::<Shared>();
-        let (cpu, mem) = (s.cpu.clone(), s.mem.clone());
+        let (cpu, mem, disk) = (s.cpu.clone(), s.mem.clone(), s.disk.clone());
         let gpu_path = gpu_busy_path();
         let has_gpu = gpu_path.is_some();
         if let Some(path) = gpu_path {
@@ -113,6 +117,7 @@ impl Stats {
         Stats {
             cpu,
             mem,
+            disk,
             gpu: None,
             has_gpu,
             history: VecDeque::with_capacity(SAMPLES),
@@ -153,6 +158,7 @@ impl Render for Stats {
                 .child(self.mem.clone())
                 .child(self.cpu.clone())
                 .children(gpu)
+                .child(self.disk.clone())
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     // Que el clic no llegue a la barra (que cerraría la gráfica recién abierta).
                     cx.stop_propagation();
@@ -205,6 +211,48 @@ fn paint_series(window: &mut Window, o: gpui::Point<gpui::Pixels>, values: &[f32
     }
 }
 
+/// Bytes en GiB o TiB, como `df -h`.
+fn size(bytes: u64) -> String {
+    let gib = bytes as f64 / (1u64 << 30) as f64;
+    if gib >= 1024. { format!("{:.1}T", gib / 1024.) } else { format!("{gib:.0}G") }
+}
+
+/// Sección del disco: nombre, valores y barra de ocupación (roja si queda poco).
+fn disk_section(u: DiskUsage, t: &Theme) -> impl IntoElement {
+    let pct = u.pct();
+    let color = if pct >= 90 { t.red } else { t.orange };
+    // Mínimo visible: que un disco casi vacío no parezca una barra sin dibujar.
+    let fill = (GRAPH_W * pct.min(100) as f32 / 100.).max(DISK_H);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .pt(px(10.))
+        .border_t_1()
+        .border_color(t.border())
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(6.))
+                        .child(div().text_color(t.gray).child("Disk"))
+                        .child(format!("{pct}% · {} / {}", size(u.used), size(u.used + u.free))),
+                )
+                .child(div().text_color(t.gray).child(format!("{} free", size(u.free)))),
+        )
+        .child(
+            div()
+                .w(px(GRAPH_W))
+                .h(px(DISK_H))
+                .rounded_full()
+                .bg(Hsla { a: 0.2, ..color })
+                .child(div().w(px(fill)).h_full().rounded_full().bg(color)),
+        )
+}
+
 impl Render for Graph {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.global::<Theme>().clone();
@@ -216,6 +264,7 @@ impl Render for Graph {
         let now_cpu = s.cpu.read(cx).pct;
         let (mem_pct, mem_gib) = s.mem.read(cx).used;
         let now_gpu = s.has_gpu.then(|| s.gpu.unwrap_or(0));
+        let disk = s.disk.read(cx).usage;
         let grid = t.border();
 
         let legend = |color: Hsla, name: &'static str, value: String| {
@@ -274,5 +323,6 @@ impl Render for Graph {
                     .child("3 min")
                     .child("now"),
             )
+            .children(disk.map(|u| disk_section(u, &t)))
     }
 }

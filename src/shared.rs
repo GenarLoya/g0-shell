@@ -4,13 +4,14 @@
 use crate::modules::{
     audio::Volume,
     bluetooth::Bluetooth,
-    system::{Battery, Cpu, Memory, Network},
+    system::{Battery, Cpu, Disk, Memory, Network},
 };
 use gpui::{Entity, Global};
 
 pub struct Shared {
     pub cpu: Entity<Cpu>,
     pub mem: Entity<Memory>,
+    pub disk: Entity<Disk>,
     pub bat: Entity<Battery>,
     pub vol: Entity<Volume>,
     pub net: Entity<Network>,

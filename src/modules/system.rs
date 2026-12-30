@@ -1,4 +1,4 @@
-//! CPU, memoria, batería y red: lectura directa de /proc y /sys (sin procesos externos).
+//! CPU, memoria, disco, batería y red: lectura directa de /proc y /sys (sin procesos externos).
 //! Mismos cálculos, intervalos y formato que el antiguo status.sh de ironbar.
 
 use crate::{
@@ -130,6 +130,65 @@ impl Render for Memory {
                 ring(self.used.0, t.ramp_color(&t.mem, l)).into_any_element(),
                 format!("{:.1}G", self.used.1).into_any_element(),
             ]),
+            cx,
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Disco
+
+/// Espacio del sistema de archivos raíz, en bytes.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct DiskUsage {
+    pub(crate) used: u64,
+    /// Libre para usuarios normales (sin los bloques reservados a root).
+    pub(crate) free: u64,
+}
+
+impl DiskUsage {
+    /// % usado como `df`: sobre usado + disponible, redondeado hacia arriba.
+    pub(crate) fn pct(&self) -> u32 {
+        let total = self.used as u128 + self.free as u128;
+        if total == 0 { 0 } else { (100 * self.used as u128).div_ceil(total) as u32 }
+    }
+}
+
+pub struct Disk {
+    /// `None` si no se pudo leer.
+    pub(crate) usage: Option<DiskUsage>,
+}
+
+fn disk_usage() -> Option<DiskUsage> {
+    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(c"/".as_ptr(), &mut st) } != 0 {
+        return None;
+    }
+    let block = st.f_frsize as u64;
+    Some(DiskUsage {
+        used: (st.f_blocks as u64).saturating_sub(st.f_bfree as u64) * block,
+        free: st.f_bavail as u64 * block,
+    })
+}
+
+impl Disk {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        poll(cx, "disk", Duration::from_secs(30), disk_usage, |this: &mut Self, v, cx| {
+            this.usage = v;
+            cx.notify();
+        });
+        Disk { usage: disk_usage() }
+    }
+}
+
+impl Render for Disk {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.global::<Theme>();
+        let pct = self.usage.map(|u| u.pct());
+        let ring = pct.map(|p| ring(p, t.ramp_color(&t.mem, level(p, 11))).into_any_element());
+        let text = pct.map_or("–".to_string(), |p| format!("{p}%"));
+        status(
+            Some("\u{F02CA}"),
+            row(ring.into_iter().chain([text.into_any_element()])),
             cx,
         )
     }
