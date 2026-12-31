@@ -133,14 +133,21 @@ fn brightness() -> Option<u32> {
     (max > 0.).then(|| (cur / max * 100.).round() as u32)
 }
 
+/// Lo último que se leyó, para abrir el panel sin esperar a `wpctl`: con el disco ocupado
+/// arrancarlo puede tardar un segundo, y en el hilo de la interfaz congelaría la barra.
+static LAST_LOCAL: std::sync::Mutex<Option<Local>> = std::sync::Mutex::new(None);
+
+/// Bloquea: solo desde el hilo de sondeo.
 fn read_local() -> Local {
-    Local {
+    let local = Local {
         theme_auto: std::fs::read_to_string(home().join(".config/theme/mode"))
             .is_ok_and(|s| s.trim() == "auto"),
         mic_muted: command_ok("wpctl", &["get-volume", "@DEFAULT_AUDIO_SOURCE@"])
             .is_some_and(|s| s.contains("MUTED")),
         brightness: brightness(),
-    }
+    };
+    *LAST_LOCAL.lock().unwrap() = Some(local.clone());
+    local
 }
 
 // ---------------------------------------------------------------- Animación
@@ -318,7 +325,8 @@ impl Panel {
             cx.notify();
         })
         .detach();
-        panel.data.set_local(read_local());
+        // Lo de la última vez; el sondeo lo pone al día en cuanto lee.
+        panel.data.set_local(LAST_LOCAL.lock().unwrap().clone().unwrap_or_default());
         poll(cx, "panel", Duration::from_secs(2), read_local, |this: &mut Self, l, cx| {
             this.data.set_local(l);
             cx.notify();
