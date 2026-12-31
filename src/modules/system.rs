@@ -8,7 +8,10 @@ use crate::{
     widgets::{battery, icon, ring, status},
 };
 use gpui::{Context, IntoElement, MouseButton, Render, Window, div, prelude::*, px};
-use std::{fs, time::Duration};
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
 
 fn row(children: impl IntoIterator<Item = gpui::AnyElement>) -> gpui::Div {
     div().flex().items_center().gap(px(6.)).children(children)
@@ -168,6 +171,51 @@ fn disk_usage() -> Option<DiskUsage> {
         used: (st.f_blocks as u64).saturating_sub(st.f_bfree as u64) * block,
         free: st.f_bavail as u64 * block,
     })
+}
+
+/// Bytes por segundo leídos y escritos, sumando los discos físicos.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) struct DiskRate {
+    pub(crate) read: f32,
+    pub(crate) write: f32,
+}
+
+/// (bytes leídos, bytes escritos) desde el arranque. Solo discos con dispositivo real
+/// en /sys/block: ni particiones (se contarían dos veces) ni zram, loop o dm.
+fn disk_bytes() -> Option<(u64, u64)> {
+    let mut total = (0, 0);
+    for dir in fs::read_dir("/sys/block").ok()?.flatten().map(|e| e.path()) {
+        if !dir.join("device").exists() {
+            continue;
+        }
+        let Ok(stat) = fs::read_to_string(dir.join("stat")) else { continue };
+        let v: Vec<u64> = stat.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        // Sectores de 512 bytes, sea cual sea el sector real del disco.
+        if let (Some(r), Some(w)) = (v.get(2), v.get(6)) {
+            total.0 += r * 512;
+            total.1 += w * 512;
+        }
+    }
+    Some(total)
+}
+
+/// Lector del flujo de disco: cada llamada da la media desde la anterior.
+pub(crate) fn disk_rate() -> impl FnMut() -> DiskRate + Send + 'static {
+    let mut prev = (Instant::now(), disk_bytes());
+    move || {
+        let cur = (Instant::now(), disk_bytes());
+        let secs = (cur.0 - prev.0).as_secs_f32();
+        let rate = match (prev.1, cur.1) {
+            // saturating: al desconectar un disco la suma baja.
+            (Some((r1, w1)), Some((r2, w2))) if secs > 0.1 => DiskRate {
+                read: r2.saturating_sub(r1) as f32 / secs,
+                write: w2.saturating_sub(w1) as f32 / secs,
+            },
+            _ => DiskRate::default(),
+        };
+        prev = cur;
+        rate
+    }
 }
 
 impl Disk {
