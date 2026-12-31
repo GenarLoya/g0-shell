@@ -33,7 +33,8 @@ fn ease_out_back(t: f32) -> f32 {
     1. + c3 * (t - 1.).powi(3) + c1 * (t - 1.).powi(2)
 }
 
-fn slow() -> f32 {
+/// Depuración: G0_SHELL_ANIM_SLOW=n hace las animaciones n veces más lentas.
+pub fn slow() -> f32 {
     std::env::var("G0_SHELL_ANIM_SLOW").ok().and_then(|v| v.parse().ok()).unwrap_or(1.)
 }
 

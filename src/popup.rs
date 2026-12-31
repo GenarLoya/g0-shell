@@ -268,6 +268,23 @@ pub fn pin(rect: &Rect, content: &Content, window: &Window, cx: &mut App) {
     open_catcher(cx);
 }
 
+/// Depuración: si la variable `var` vale s, abre `content` fijado tras s segundos.
+pub fn debug_pin(var: &str, rect: &Rect, content: &Content, cx: &mut App) {
+    let Some(secs) = std::env::var(var).ok().and_then(|v| v.parse::<u64>().ok()) else { return };
+    let (rect, content) = (rect.clone(), content.clone());
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_secs(secs)).await;
+        cx.update(|cx| {
+            let Some(bar) = bar(cx) else { return eprintln!("debug popup: no bar") };
+            eprintln!("debug popup: opening on {:?}", rect.get());
+            if let Err(e) = bar.update(cx, |_, window, cx| pin(&rect, &content, window, cx)) {
+                eprintln!("debug popup: {e}");
+            }
+        });
+    })
+    .detach();
+}
+
 /// Mientras un tooltip está fijado (calendario, gráfica de estadísticas), una capa
 /// transparente de pantalla completa (bajo la barra) con teclado exclusivo: Esc o un
 /// clic fuera lo cierran, como el panel de control. Hyprland pinta los popups encima.

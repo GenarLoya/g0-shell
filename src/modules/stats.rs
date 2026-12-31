@@ -95,25 +95,16 @@ impl Stats {
         })
         .detach();
 
+        let me = cx.entity();
+        let rect = popup::rect();
+        let graph = Content::new(move |cx| {
+            let stats = me.clone();
+            cx.new(|cx| Graph::new(stats, cx)).into()
+        })
+        .liquid();
         // Depuración: G0_SHELL_DEBUG_STATS=s abre la gráfica sola tras s segundos (para
         // probarla sin ratón, con historia ya tomada).
-        if let Some(secs) = std::env::var("G0_SHELL_DEBUG_STATS").ok().and_then(|v| v.parse::<u64>().ok()) {
-            cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(Duration::from_secs(secs)).await;
-                let _ = cx.update(|cx| {
-                    let Some(bar) = popup::bar(cx) else { return eprintln!("debug stats: no bar") };
-                    let Ok((rect, graph)) = this.read_with(cx, |s, _| (s.rect.clone(), s.graph.clone())) else {
-                        return eprintln!("debug stats: no entity");
-                    };
-                    eprintln!("debug stats: opening on {:?}", rect.get());
-                    if let Err(e) = bar.update(cx, |_, window, cx| popup::pin(&rect, &graph, window, cx)) {
-                        eprintln!("debug stats: {e}");
-                    }
-                });
-            })
-            .detach();
-        }
-        let me = cx.entity();
+        popup::debug_pin("G0_SHELL_DEBUG_STATS", &rect, &graph, cx);
         Stats {
             cpu,
             mem,
@@ -121,12 +112,8 @@ impl Stats {
             gpu: None,
             has_gpu,
             history: VecDeque::with_capacity(SAMPLES),
-            rect: popup::rect(),
-            graph: Content::new(move |cx| {
-                let stats = me.clone();
-                cx.new(|cx| Graph::new(stats, cx)).into()
-            })
-            .liquid(),
+            rect,
+            graph,
         }
     }
 }

@@ -1,14 +1,13 @@
-//! Visualizador de audio en la gota del centro: mientras suena algo, la gota se ensancha
-//! y a los dos lados de los workspaces suben desde el fondo de la gota barras de
-//! frecuencia redondeadas arriba (en espejo: graves junto a los puntos, agudos hacia
-//! fuera). Con silencio bajan y la gota vuelve a su tamaño.
+//! Visualizador de audio en la gota del reproductor: mientras suena algo se abre un hueco
+//! y suben desde el fondo de la gota barras de frecuencia redondeadas arriba (de graves a
+//! agudos). Con silencio bajan y el hueco se cierra.
 //!
 //! Audio: `pw-record` captura el monitor de la salida por defecto (lo que suena) en mono
 //! f32 a 44,1 kHz; cada ~33 ms se calcula la energía de `BANDS` bandas logarítmicas con
 //! Goertzel sobre una ventana de Hann. Si pw-record muere, se reintenta.
 
 use crate::{source::watch, theme::Theme};
-use gpui::{AnyView, Context, Hsla, IntoElement, Render, Window, div, prelude::*, px};
+use gpui::{Context, Hsla, IntoElement, Render, Window, div, prelude::*, px};
 use std::{
     io::Read,
     process::{Command, Stdio},
@@ -19,7 +18,7 @@ const RATE: f32 = 44100.;
 /// Muestras por análisis (ventana) y por actualización (~33 ms).
 const WINDOW: usize = 2048;
 const HOP: usize = 1470;
-/// Bandas por lado y su rango.
+/// Bandas y su rango.
 const BANDS: usize = 10;
 const F_LO: f32 = 50.;
 const F_HI: f32 = 9000.;
@@ -30,6 +29,8 @@ const QUIET: Duration = Duration::from_millis(1500);
 const BAR_W: f32 = 4.;
 const BAR_GAP: f32 = 3.;
 const LEVEL_MAX: f32 = 16.;
+/// Aire antes de la primera barra (va dentro del ancho: en silencio no queda hueco).
+const LEAD: f32 = 8.;
 /// Del fondo de la gota (su borde) a la base de las barras.
 const BOTTOM: f32 = 3.;
 
@@ -138,19 +139,18 @@ fn demo(tx: crate::source::Tx<Levels>, hann: &[f32], freqs: &[f32; BANDS]) {
 }
 
 pub struct Visualizer {
-    workspaces: AnyView,
     /// Lo último que llegó del audio y lo que se dibuja (suavizado).
     target: [f32; BANDS],
     shown: [f32; BANDS],
     /// Cuándo sonó algo por última vez.
     last_sound: Option<Instant>,
-    /// 0..=1: cuánto se ha abierto la gota.
+    /// 0..=1: cuánto se ha abierto el hueco.
     presence: f32,
     last_frame: Option<Instant>,
 }
 
 impl Visualizer {
-    pub fn new(workspaces: AnyView, cx: &mut Context<Self>) -> Self {
+    pub fn new(cx: &mut Context<Self>) -> Self {
         watch(cx, "visualizer", capture, |this: &mut Self, levels, cx| {
             match levels {
                 Some(l) => {
@@ -162,7 +162,6 @@ impl Visualizer {
             cx.notify();
         });
         Visualizer {
-            workspaces,
             target: [0.; BANDS],
             shown: [0.; BANDS],
             last_sound: None,
@@ -177,7 +176,7 @@ impl Visualizer {
         let dt = self.last_frame.map(|t| (now - t).as_secs_f32()).unwrap_or(0.).min(0.05);
         self.last_frame = Some(now);
         let playing = self.last_sound.is_some_and(|t| t.elapsed() < QUIET);
-        // La gota se abre rápido y se recoge algo más despacio.
+        // Se abre rápido y se recoge algo más despacio.
         let goal = if playing { 1. } else { 0. };
         let speed = if playing { 5. } else { 3. };
         self.presence += (goal - self.presence) * (1. - (-speed * dt).exp());
@@ -207,47 +206,40 @@ impl Render for Visualizer {
         }
         let accent = cx.global::<Theme>().accent;
         let ease = 1. - (1. - self.presence).powi(3);
-        // Un lado: las barras en orden desde los puntos hacia fuera (`outward_right`) o al
-        // revés; el ancho crece con la presencia y las recorta mientras se abre.
-        let side = |outward_right: bool| {
-            let mut bars: Vec<_> = self
-                .shown
-                .iter()
-                .map(|v| {
-                    let v = v * ease;
-                    // Al menos el ancho: así la punta siempre es un semicírculo.
-                    let h = BAR_W + (LEVEL_MAX - BAR_W) * v;
-                    div()
-                        .flex_none()
-                        .relative()
-                        .w(px(BAR_W))
-                        .h(px(crate::bar::HEIGHT))
-                        .child(
-                            div()
-                                .absolute()
-                                .bottom(px(BOTTOM))
-                                .w_full()
-                                .h(px(h))
-                                .rounded_t(px(BAR_W / 2.))
-                                .rounded_b(px(1.))
-                                .bg(Hsla { a: (0.4 + 0.6 * v) * ease, ..accent }),
-                        )
-                })
-                .collect();
-            if !outward_right {
-                bars.reverse();
-            }
-            let full = BANDS as f32 * (BAR_W + BAR_GAP);
-            div()
-                .flex_none()
-                .h(px(crate::bar::HEIGHT))
-                .w(px(full * ease))
-                .overflow_hidden()
-                .flex()
-                .justify_center()
-                .gap(px(BAR_GAP))
-                .children(bars)
-        };
-        div().flex().items_center().child(side(false)).child(self.workspaces.clone()).child(side(true))
+        let bars: Vec<_> = self
+            .shown
+            .iter()
+            .map(|v| {
+                let v = v * ease;
+                // Al menos el ancho: así la punta siempre es un semicírculo.
+                let h = BAR_W + (LEVEL_MAX - BAR_W) * v;
+                div()
+                    .flex_none()
+                    .relative()
+                    .w(px(BAR_W))
+                    .h(px(crate::bar::HEIGHT))
+                    .child(
+                        div()
+                            .absolute()
+                            .bottom(px(BOTTOM))
+                            .w_full()
+                            .h(px(h))
+                            .rounded_t(px(BAR_W / 2.))
+                            .rounded_b(px(1.))
+                            .bg(Hsla { a: (0.4 + 0.6 * v) * ease, ..accent }),
+                    )
+            })
+            .collect();
+        // El ancho crece con la presencia y recorta las barras mientras se abre.
+        let full = LEAD + BANDS as f32 * (BAR_W + BAR_GAP);
+        div()
+            .flex_none()
+            .h(px(crate::bar::HEIGHT))
+            .w(px(full * ease))
+            .overflow_hidden()
+            .flex()
+            .justify_end()
+            .gap(px(BAR_GAP))
+            .children(bars)
     }
 }

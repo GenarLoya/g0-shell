@@ -1,8 +1,9 @@
-//! La barra: (estadísticas)      (workspaces + visualizador)      (reloj | batería bandeja)
+//! La barra: (estadísticas) (reproductor)      (workspaces)      (reloj | batería bandeja)
 //!
 //! Gotas que cuelgan del borde de arriba de la pantalla: pegadas a él con esquinas
 //! cóncavas y redondeadas abajo, sobre una franja transparente. La bandeja abre el panel
-//! de control (crate::panel); las estadísticas (crate::modules::stats) abren su gráfica.
+//! de control (crate::panel); las estadísticas (crate::modules::stats) abren su gráfica y
+//! el reproductor (crate::modules::player), que solo está si algo suena, sus controles.
 //!
 //! Pulsos: cada pocos segundos nace un destello en un punto al azar del borde de una
 //! gota al azar y lo recorre (en una dirección al azar) hasta salir por un extremo.
@@ -12,17 +13,17 @@ use crate::{
         audio::Volume,
         bluetooth::Bluetooth,
         clock::Clock,
+        player::Player,
         stats::Stats,
         system::{Battery, Cpu, Disk, Memory, Network},
         tray::Tray,
-        visualizer::Visualizer,
         workspaces::Workspaces,
     },
     shared::Shared,
     theme::Theme,
 };
 use gpui::{
-    AnyView, Context, Div, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point, Render, Window, canvas, div,
+    AnyView, Context, Div, Entity, FontWeight, Hsla, IntoElement, PathBuilder, Pixels, Point, Render, Window, canvas, div,
     point, prelude::*, px,
 };
 use std::{
@@ -43,8 +44,9 @@ const GAP: f32 = 2. * FILLET + 6.;
 /// Separación entre una gota y la tarjeta que abre debajo (panel, calendario).
 pub const POPUP_GAP: f32 = 6.;
 
-/// Gotas de la barra (estadísticas, centro, derecha).
-const DROPS: usize = 3;
+/// Gotas de la barra (estadísticas, centro, derecha, reproductor).
+const DROPS: usize = 4;
+const PLAYER: usize = 3;
 /// Pulsos: largo de la cola, velocidad (px/s) y espera entre uno y otro (s).
 const TAIL: f32 = 46.;
 const SPEED: (f32, f32) = (110., 190.);
@@ -121,8 +123,9 @@ impl Pulses {
 pub struct Bar {
     pulses: Rc<RefCell<Pulses>>,
     stats: AnyView,
-    /// Los workspaces dentro del visualizador de audio (la gota del centro).
-    center: AnyView,
+    player: Entity<Player>,
+    /// La gota del centro.
+    workspaces: AnyView,
     clock: AnyView,
     tray: AnyView,
 }
@@ -274,13 +277,14 @@ impl Bar {
         };
         cx.set_global(shared);
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos()) | 1;
+        // Su gota aparece y desaparece con él.
+        let player = cx.new(Player::new);
+        cx.observe(&player, |_, _, cx| cx.notify()).detach();
         Bar {
+            player,
             pulses: Rc::new(RefCell::new(Pulses { seed, ..Default::default() })),
             stats: cx.new(Stats::new).into(),
-            center: {
-                let workspaces: AnyView = cx.new(Workspaces::new).into();
-                cx.new(|cx| Visualizer::new(workspaces, cx)).into()
-            },
+            workspaces: cx.new(Workspaces::new).into(),
             clock: cx.new(Clock::new).into(),
             tray: cx.new(Tray::new).into(),
         }
@@ -291,10 +295,18 @@ impl Render for Bar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // La batería va junto a la bandeja.
         let battery: AnyView = cx.global::<Shared>().bat.clone().into();
+        let (presence, sliding) = self.player.update(cx, |p, _| p.step());
         let t = cx.global::<Theme>();
         let (bg, border, glow) = (t.bar_bg(), t.border(), t.accent);
-        let [p0, p1, p2] = self.pulses.borrow_mut().tick(Instant::now());
-        if p0.is_empty() && p1.is_empty() && p2.is_empty() {
+        if sliding {
+            window.request_animation_frame();
+        }
+        if presence == 0. {
+            // Sin gota no hay borde: ni nacen pulsos en ella ni siguen los que tuviera.
+            self.pulses.borrow_mut().lengths[PLAYER] = -TAIL;
+        }
+        let [p0, p1, p2, p3] = self.pulses.borrow_mut().tick(Instant::now());
+        if [&p0, &p1, &p2, &p3].iter().all(|p| p.is_empty()) {
             // Sin pulsos a la vista: volver a pintar cuando toque el siguiente (un solo
             // despertador a la vez).
             let mut st = self.pulses.borrow_mut();
@@ -331,9 +343,24 @@ impl Render for Bar {
             .whitespace_nowrap()
             // Lados con flex_1 (base 0): los workspaces quedan en el centro exacto.
             .child(
-                div().flex_1().flex().child(drop(0, p0).child(self.stats.clone())),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .gap(px(GAP))
+                    .child(drop(0, p0).flex_none().child(self.stats.clone()))
+                    // Si falta sitio encoge ella (recortando el título), no las demás.
+                    .when(presence > 0., |d| {
+                        d.child(
+                            drop(PLAYER, p3)
+                                .min_w_0()
+                                .top(px(-HEIGHT * (1. - presence)))
+                                .opacity(presence)
+                                .child(self.player.clone()),
+                        )
+                    }),
             )
-            .child(div().flex_none().px(px(GAP / 2.)).child(drop(1, p1).px(px(6.)).child(self.center.clone())))
+            .child(div().flex_none().px(px(GAP / 2.)).child(drop(1, p1).px(px(6.)).child(self.workspaces.clone())))
             .child(
                 div()
                     .flex_1()

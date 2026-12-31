@@ -5,6 +5,7 @@ pub mod audio;
 pub mod bluetooth;
 pub mod calendar;
 pub mod clock;
+pub mod player;
 pub mod stats;
 pub mod system;
 pub mod tray;
